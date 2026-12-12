@@ -53,9 +53,10 @@ def executar():
     # Telegram: avisa alertas novos que ainda não foram enviados (ex.: criados pelos scripts do Sigraweb/Semafórico)
     enviados = 0
     if C.telegram_ativo():
-        for a in db.collection(C.COL_ALERTAS).where("status", "==", "novo").stream():
+        # só os alertas dos últimos 2 dias (economiza leituras da cota gratuita)
+        for a in db.collection(C.COL_ALERTAS).where("criadoEm", ">=", agora - 2 * DIA).stream():
             al = a.to_dict()
-            if al.get("notificado") or (al.get("criadoEm") or 0) < agora - 2 * DIA:
+            if al.get("status") != "novo" or al.get("notificado") or (al.get("criadoEm") or 0) < agora - 2 * DIA:
                 continue
             importante = al.get("tipo") in ("chegada", "eta", "divergencia") or al.get("gravidade") in ("erro", "ok")
             if importante:
@@ -64,8 +65,8 @@ def executar():
                 enviados += 1
             a.reference.update({"notificado": True})
     apagados = 0
-    for a in db.collection(C.COL_ALERTAS).where("status", "==", "resolvido").stream():
-        if (a.to_dict().get("criadoEm") or agora) < agora - 60 * DIA and apagados < 300:
+    for a in db.collection(C.COL_ALERTAS).where("criadoEm", "<", agora - 60 * DIA).limit(300).stream():
+        if a.to_dict().get("status") == "resolvido":
             a.reference.delete()
             apagados += 1
     C.status_robo(ROBO, True, f"{pend} novas pendências · {enviados} avisos no Telegram · {apagados} alertas antigos removidos")

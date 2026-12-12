@@ -780,10 +780,12 @@ async function startLive(cfg){
   else{perfil='consulta';
    un.push(db.collection('ra_usuarios').doc(em).onSnapshot(d=>{const x=d.exists?d.data():null;if(!x||!x.ativo){$('semAcesso').classList.add('open');perfil='nenhum'}else{$('semAcesso').classList.remove('open');perfil=x.perfil||'consulta';if(perfil==='admin'&&!usrSub){usrSub=true;snap(db.collection('ra_usuarios'),r=>usuarios=r)}}render()},()=>{$('semAcesso').classList.add('open')}));
   }
-  un.push(db.collection('ra_cadastro_navios').onSnapshot(q=>{CADFS=q.docs.map(d=>d.data());montaCad();render()},()=>{}));
+  // cadastro de navios: cópia guardada no navegador; do Firebase só vêm as alterações novas (economiza leituras)
+  let cadMax=0;try{const c=JSON.parse(localStorage.getItem('rnce-cad')||'null');if(c&&Array.isArray(c.l)){CADFS=c.l;cadMax=c.m||0;montaCad()}}catch(x){}
+  un.push(db.collection('ra_cadastro_navios').where('atualizadoEm','>',cadMax).onSnapshot(q=>{if(q.empty)return;for(const d of q.docs){const n=d.data();const i=CADFS.findIndex(x=>x.imo===n.imo);i>=0?CADFS[i]=n:CADFS.push(n);cadMax=Math.max(cadMax,n.atualizadoEm||0)}try{localStorage.setItem('rnce-cad',JSON.stringify({m:cadMax,l:CADFS}))}catch(x){}montaCad();render()},()=>{}));
   snap(db.collection('ra_processos'),r=>procs=r);
-  snap(db.collection('ra_alertas').orderBy('criadoEm','desc').limit(400),r=>alertas=r);
-  snap(db.collection('ra_historico').orderBy('em','desc').limit(300),r=>hist=r);
+  snap(db.collection('ra_alertas').orderBy('criadoEm','desc').limit(100),r=>alertas=r);
+  snap(db.collection('ra_historico').orderBy('em','desc').limit(100),r=>hist=r);
   snap(db.collection('ra_robos'),r=>robos=r);
  });
 }

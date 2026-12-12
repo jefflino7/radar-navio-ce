@@ -46,7 +46,7 @@ class Query:
         return self
 
     def stream(self):
-        ops = {"==": lambda a, b: a == b, "<": lambda a, b: a is not None and a < b}
+        ops = {"==": lambda a, b: a == b, "<": lambda a, b: a is not None and a < b, ">=": lambda a, b: a is not None and a >= b, ">": lambda a, b: a is not None and a > b}
         for k, v in list(self.col.data.items()):
             if all(ops[o](v.get(c), x) for c, o, x in self.filtros):
                 yield Snap(Ref(self.col, k), v)
