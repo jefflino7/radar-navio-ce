@@ -1,0 +1,149 @@
+"""Teste dos robôs com Firestore e Sigraweb simulados (roda offline)."""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "robos"))
+import comum as C  # noqa: E402
+
+H = 3600 * 1000
+
+
+class Snap:
+    def __init__(self, ref, data):
+        self.reference, self.id, self._d = ref, ref.id, data
+        self.exists = data is not None
+
+    def to_dict(self):
+        return dict(self._d or {})
+
+
+class Ref:
+    def __init__(self, col, id):
+        self.col, self.id = col, id
+
+    def get(self):
+        return Snap(self, self.col.data.get(self.id))
+
+    def set(self, d, merge=False):
+        self.col.data[self.id] = {**(self.col.data.get(self.id) or {}), **d} if merge else dict(d)
+
+    def update(self, d):
+        self.col.data[self.id].update(d)
+
+    def delete(self):
+        self.col.data.pop(self.id, None)
+
+
+class Query:
+    def __init__(self, col, filtros=()):
+        self.col, self.filtros = col, list(filtros)
+
+    def where(self, campo, op, val):
+        return Query(self.col, self.filtros + [(campo, op, val)])
+
+    def limit(self, n):
+        return self
+
+    def stream(self):
+        ops = {"==": lambda a, b: a == b, "<": lambda a, b: a is not None and a < b}
+        for k, v in list(self.col.data.items()):
+            if all(ops[o](v.get(c), x) for c, o, x in self.filtros):
+                yield Snap(Ref(self.col, k), v)
+
+
+class Col(Query):
+    def __init__(self):
+        self.data, self.n = {}, 0
+        super().__init__(self)
+
+    def document(self, id):
+        return Ref(self, id)
+
+    def add(self, d):
+        self.n += 1
+        self.data[f"auto{self.n}"] = dict(d)
+
+
+class DB:
+    def __init__(self):
+        self.cols = {}
+
+    def collection(self, n):
+        return self.cols.setdefault(n, Col())
+
+
+fake = DB()
+C._db = fake
+agora = C.agora_ms()
+
+# processo-piloto (dados do vídeo) + um processo sem CE perto da chegada
+fake.collection(C.COL_PROC).document("MI260001").set({
+    "codigo": "MI-26/0001", "idSigra": "1000001", "importador": "TECIDOS TÉCNICOS EXEMPLO LTDA",
+    "cnpj": "00.000.000/0001-91", "navio": "NAVIO EXEMPLO", "viagem": "643W", "bl": "BL0000001",
+    "etaAtual": agora + 20 * H, "etaInicial": agora + 20 * H, "etaFonte": "Sigraweb"})
+fake.collection(C.COL_PROC).document("MI265900").set({
+    "codigo": "MI-26/5900", "idSigra": "1840001", "importador": "CLIENTE TESTE", "navio": "MSC TESTE", "viagem": "NA601R",
+    "etaAtual": agora + 3 * 24 * H})
+
+from datetime import datetime  # noqa: E402
+eta_novo = datetime.fromtimestamp((agora + 68 * H) / 1000, C.BRT)
+html = f"""<html><body>
+<h3>Contêineres</h3>
+<table><thead><tr><th>Navio Ship</th><th>Bandeira Flag</th><th>Cheg/Arrival d/m/y</th><th>Agência Office</th>
+<th>Viagem Voyage</th><th>DUV</th><th>Terminal</th><th>IMO</th></tr></thead><tbody>
+<tr><td>NAVIO EXEMPLO</td><td>Singapura</td><td>{eta_novo:%d/%m/%Y %H:%M}</td><td>MAERSK</td><td>643W</td><td>2026123456</td><td>DPW</td><td>9000000</td></tr>
+<tr><td>OUTRO NAVIO</td><td>Libéria</td><td>01/01/2027 10:00</td><td>MSC</td><td>X1</td><td>1</td><td>BTP</td><td>9000000</td></tr>
+</tbody></table></body></html>"""
+
+import robo_porto_santos as RP  # noqa: E402
+print("linhas lidas:", len(RP.ler_tabelas(html)))
+RP.executar(html)
+p = fake.collection(C.COL_PROC).data["MI260001"]
+assert p["imo"] == "9000000" and p["etaAtual"] > agora + 60 * H, p
+assert p["etaInicial"] == agora + 20 * H
+alertas = fake.collection(C.COL_ALERTAS).data
+eta_alerts = [a for a in alertas.values() if a["tipo"] == "eta"]
+assert len(eta_alerts) == 1 and eta_alerts[0]["requerAprovacao"], alertas
+print("OK  ETA alterado:", C.fmt(eta_alerts[0]["de"]), "->", C.fmt(eta_alerts[0]["para"]))
+RP.executar(html)  # segunda vez não pode duplicar
+assert len([a for a in fake.collection(C.COL_ALERTAS).data.values() if a["tipo"] == "eta"]) == 1
+print("OK  sem duplicar alerta na 2ª execução")
+
+
+class SigraFalso:
+    def __init__(self):
+        self.escritas = []
+
+    def ler(self, id_):
+        if id_ == "1000001":
+            return {"codigoProcesso": "MI-26/0001", "ceMercante": "150000000000001", "docCarga": "BL0000001",
+                    "recinto": "8931404", "dtPrevisaoChegada": "2026-12-10T15:19:00Z", "importadorCnpj": "00000000000191"}
+        return {"codigoProcesso": "MI-26/5900"}
+
+    def atualizar(self, id_, campos):
+        self.escritas.append((id_, campos))
+
+
+import robo_sigraweb as RS  # noqa: E402
+sf = SigraFalso()
+# usuário aprova a alteração de ETA no painel
+for k, a in fake.collection(C.COL_ALERTAS).data.items():
+    if a["tipo"] == "eta":
+        a.update({"aprovado": True, "aprovadoPor": "jeff@aduana"})
+os.environ["SIGRAWEB_ESCRITA"] = "1"
+RS.executar(sf)
+p = fake.collection(C.COL_PROC).data["MI260001"]
+assert p["ceMercante"] == "150000000000001"
+assert sf.escritas and sf.escritas[0][1]["dtPrevisaoChegada"].endswith("Z"), sf.escritas
+print("OK  CE lida do Sigraweb e previsão aprovada gravada:", sf.escritas[0])
+tipos = sorted({a["tipo"] for a in fake.collection(C.COL_ALERTAS).data.values()})
+print("    tipos de alerta:", tipos)
+
+import robo_vigia as RV  # noqa: E402
+RV.executar()
+semce = [a for a in fake.collection(C.COL_ALERTAS).data.values() if a["processo"] == "MI-26/5900" and a["tipo"] == "ce"]
+assert semce, "vigia deveria alertar CE faltando"
+print("OK  Vigia:", semce[0]["titulo"])
+print("histórico:", len(fake.collection(C.COL_HIST).data), "registros · robôs:", list(fake.collection(C.COL_ROBOS).data))
+print("TODOS OS TESTES PASSARAM")

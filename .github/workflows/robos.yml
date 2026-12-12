@@ -1,0 +1,54 @@
+name: Robôs do Radar Navio/CE Mercante
+
+on:
+  schedule:
+    # a cada 30 minutos, das 06h às 23h (horário de Brasília = UTC-3)
+    - cron: "7,37 9-23,0-2 * * *"
+  workflow_dispatch: {}   # botão "Run workflow" para rodar na hora
+
+concurrency:
+  group: robos
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  robos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+      SIGRAWEB_API_KEY: ${{ secrets.SIGRAWEB_API_KEY }}
+      SIGRAWEB_ESCRITA: ${{ secrets.SIGRAWEB_ESCRITA }}
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: robos/requirements.txt
+      - run: pip install -r robos/requirements.txt
+      - name: Robô Porto de Santos (ETA)
+        working-directory: robos
+        run: python robo_porto_santos.py
+        continue-on-error: true
+      - name: Robô Sigraweb (leitura e gravação aprovada)
+        working-directory: robos
+        run: python robo_sigraweb.py
+        continue-on-error: true
+      - name: Robô Vigia (pendências e auditoria)
+        working-directory: robos
+        run: python robo_vigia.py
+      - name: Manter o agendamento ativo (GitHub desliga após 60 dias sem atividade)
+        run: |
+          # se o último commit tem mais de 20 dias, faz um commit pequeno
+          if [ -z "$(git log -1 --since='20 days ago' --format=%H)" ]; then
+            date -u > .github/ultima-atividade.txt
+            git config user.name "radar-navio-ce-bot"
+            git config user.email "radar-navio-ce-bot@users.noreply.github.com"
+            git add .github/ultima-atividade.txt
+            git commit -m "robôs: manter agendamento ativo" && git push || true
+          fi

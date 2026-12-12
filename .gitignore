@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+chave*.json
+*-firebase-adminsdk-*.json
+prev/
+frames/

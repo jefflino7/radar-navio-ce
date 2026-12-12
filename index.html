@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar Navio/CE Mercante</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: central de controle operacional, calma e direta; o colaborador vê primeiro o que exige ação
+   IDEA: um radar de pré-chegada: cada processo é um ponto que anda de "embarcado" até "pronto para registro"
+   PICTURE: KPIs + fila "precisa de atenção" + cartões de pré-registro com barra de etapas
+   COLOUR and TYPE: fundo claro, faixa azul-marinho #0a2540, azul-sinal #0b74c4, laranja-atenção #d97706, rosa-erro #d92d63, verde-ok #15803d; Hanken Grotesk
+   LAYOUT: faixa de título com abas; conteúdo em cartões brancos num eixo de 1240px */
+:root{color-scheme:light;--bg:#eef3f8;--panel:#fff;--line:#d5dfea;--ink:#0a2540;--mute:#526a85;--blue:#0b74c4;--orange:#d97706;--pink:#d92d63;--green:#15803d;--soft:#f5f8fc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(3vw,14px)}
+header{background:#0a2540;color:#fff;padding-top:18px}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}
+.brand h1{font-weight:300;font-size:clamp(26px,3vw,34px);margin:0;line-height:1.1}
+.brand small{display:block;color:#b9cde2;font-size:13px}
+.live{font-size:13px;color:#b9cde2;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#8fd3ff;display:inline-block}
+.dot.off{background:#ff7aa0}
+nav{display:flex;gap:2px;overflow-x:auto;margin-top:14px}
+nav a{flex:none;color:#cfe0f1;text-decoration:none;padding:10px 14px;border-radius:8px 8px 0 0;white-space:nowrap;font-size:15px;font-weight:600}
+nav a:hover{color:#fff}nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+nav a b{display:inline-block;min-width:20px;padding:0 6px;border-radius:99px;background:var(--orange);color:#fff;font-size:12px;margin-left:6px;text-align:center}
+main.wrap{padding-top:22px;padding-bottom:40px}
+h2{font-size:20px;margin:0 0 12px}
+h3{font-size:16px;margin:0 0 8px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;text-decoration:none;color:inherit}
+.kpi:hover{border-color:var(--blue)}
+.kpi b{display:block;font-size:clamp(28px,3vw,38px);font-weight:300;line-height:1.1}
+.kpi span{font-size:14px;color:var(--mute)}
+.kpi.warn b{color:var(--orange)}.kpi.err b{color:var(--pink)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:18px}
+.note,.c{font-size:13px;color:var(--mute)}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;white-space:nowrap;background:#e8eef5;color:var(--ink)}
+.p-blue{background:#dcecfb;color:#0b5a99}.p-orange{background:#fdebd3;color:#9a4a03}.p-pink{background:#fde0e9;color:#a51d4a}.p-green{background:#dcf3e3;color:#11632f}.p-gray{background:#e8eef5;color:#3c5671}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:11px 2px;border-bottom:1px solid var(--line)}
+.list li:last-child{border:0}
+.ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:14px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:center}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:1px solid #bfcddc;border-radius:8px;padding:9px 12px;min-height:44px}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+button.b{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #bfcddc;background:#fff;color:var(--ink);cursor:pointer}
+button.b:hover{border-color:var(--blue)}
+button.p{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+button.k{background:#0a2540;color:#fff;border-color:#0a2540;font-weight:600}
+button.s{min-height:36px;font-size:14px;padding:0 12px}
+.bell{position:relative;background:transparent!important;color:#fff!important;border-color:#5d7c9c!important}
+.bell b{position:absolute;top:-6px;right:-6px;background:var(--pink);color:#fff;border-radius:99px;font-size:12px;padding:0 6px}
+.pr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.proc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;cursor:pointer}
+.proc:hover{border-color:var(--blue)}
+.proc .hd{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.proc .cod{font-size:20px;font-weight:700}
+.bar{height:8px;background:#e8eef5;border-radius:99px;margin:12px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:var(--orange)}
+.bar i.ok{background:var(--green)}
+.steps{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);gap:4px}
+.steps span.d{color:var(--ink);font-weight:700}
+.warn{color:#9a4a03;font-size:14px;margin-top:8px}
+.okline{color:var(--green);font-size:14px;margin-top:8px}
+.row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--mute)}
+.row b{color:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:700;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:2px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}
+td.num{white-space:nowrap}
+.mono{font-variant-numeric:tabular-nums}
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(480px,100%);background:#fff;border-left:1px solid var(--line);padding:20px;transform:translateX(105%);transition:transform .25s;overflow:auto;z-index:20;box-shadow:-20px 0 40px #0a254026}
+.drawer.open{transform:none}
+.drawer dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 10px;font-size:14px;margin:0}
+.drawer dt{color:var(--mute)}.drawer dd{margin:0;overflow-wrap:anywhere}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;background:var(--soft)}
+.x{float:right}
+.tl{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line)}
+.tl li{position:relative;padding:4px 0 10px 10px;font-size:14px}
+.tl li::before{content:"";position:absolute;left:-21px;top:9px;width:10px;height:10px;border-radius:50%;background:var(--blue)}
+.modal{position:fixed;inset:0;background:#0a254066;display:none;place-items:center;z-index:30;padding:16px}
+.modal.open{display:grid}
+.modal .card{width:min(640px,100%);max-height:92vh;overflow:auto;margin:0}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.form label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+textarea{width:100%;min-height:120px;font-family:ui-monospace,monospace;font-size:13px}
+.popup{position:fixed;right:18px;bottom:18px;width:min(420px,calc(100% - 36px));background:#fff;border:1.5px solid var(--orange);border-radius:14px;padding:16px;z-index:35;box-shadow:0 18px 40px #0a254033;display:none}
+.popup.show{display:block;animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(20px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.popup.show{animation:none}.drawer{transition:none}}
+.popup .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0;font-size:13px;color:var(--mute)}
+.popup .two b{display:block;font-size:18px;color:var(--ink)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0a2540;color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;display:none;z-index:40}
+#login{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;z-index:50;padding:16px}
+#login form{width:min(380px,100%);display:grid;gap:10px}
+.robos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.empty{padding:24px;text-align:center;color:var(--mute)}
+[hidden]{display:none!important}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.pr,.robos{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.steps span:not(.d){display:none}.kpi:last-child{grid-column:1/-1}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.form{grid-template-columns:minmax(0,1fr)}.drawer dl{grid-template-columns:120px minmax(0,1fr)}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script src="firebase-config.js" onerror="window.FIREBASE_CONFIG=null"></script>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="top">
+   <div class="brand">
+    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="#8fd3ff" stroke-opacity=".5"/><circle cx="20" cy="20" r="11" fill="none" stroke="#8fd3ff" stroke-opacity=".35"/><path d="M20 20 L35 11" stroke="#8fd3ff" stroke-width="2"/><circle cx="27" cy="13" r="2.6" fill="#ff9f43"/><circle cx="12" cy="25" r="2" fill="#8fd3ff"/></svg>
+    <div><h1>Radar Navio/CE Mercante</h1><small>Pré-chegada marítima · Aduana Projetos</small></div>
+   </div>
+   <div class="tools" style="margin:0">
+    <span class="live"><span class="dot" id="dot"></span><span id="modo">Modo demonstração</span></span>
+    <button class="b bell" id="btnBell" aria-label="Central de alertas">Alertas <b id="bellN" hidden>0</b></button>
+    <button class="b bell" id="btnSair" hidden>Sair</button>
+   </div>
+  </div>
+  <nav id="nav">
+   <a href="#painel">Painel</a><a href="#pre-registro">Pré-Registro</a><a href="#navios">Navios</a><a href="#ce">CE Mercante</a><a href="#eta">Alterações de ETA</a><a href="#pendencias">Pendências</a><a href="#historico">Histórico</a><a href="#dados">Robôs e dados</a>
+  </nav>
+ </div>
+</header>
+
+<main class="wrap">
+ <section id="v-painel"></section>
+ <section id="v-pre-registro" hidden>
+  <div class="tools">
+   <input id="q" type="search" placeholder="Buscar processo, importador, navio, BL, CE…" style="flex:1 1 260px" aria-label="Buscar">
+   <select id="fCli" aria-label="Importador"></select>
+   <select id="fNav" aria-label="Navio"></select>
+   <select id="fPrev" aria-label="Previsão"><option value="">Qualquer previsão</option><option value="7">Chega em até 7 dias</option><option value="15">Até 15 dias</option><option value="30">Até 30 dias</option><option value="passou">ETA já passou</option></select>
+   <button class="b p" id="btnNovo">Novo processo</button>
+  </div>
+  <div class="pr" id="prList"></div>
+ </section>
+ <section id="v-navios" hidden></section>
+ <section id="v-ce" hidden></section>
+ <section id="v-eta" hidden></section>
+ <section id="v-pendencias" hidden></section>
+ <section id="v-historico" hidden></section>
+ <section id="v-dados" hidden></section>
+</main>
+
+<aside class="drawer" id="drawer" aria-label="Detalhe"></aside>
+
+<div class="modal" id="mProc"><div class="card">
+ <button class="b x" data-close>Fechar</button>
+ <h2 id="mProcT">Novo processo</h2>
+ <form class="form" id="fProc">
+  <label>Código do processo<input name="codigo" required placeholder="MI-26/0000"></label>
+  <label>ID Sigra (número da URL do processo)<input name="idSigra" inputmode="numeric"></label>
+  <label>Importador<input name="importador" required></label>
+  <label>CNPJ<input name="cnpj"></label>
+  <label>Referência do cliente<input name="refCliente"></label>
+  <label>Doc. Carga / BL<input name="bl"></label>
+  <label>Navio<input name="navio"></label>
+  <label>Viagem<input name="viagem"></label>
+  <label>IMO<input name="imo" inputmode="numeric"></label>
+  <label>CE Mercante<input name="ceMercante" inputmode="numeric"></label>
+  <label>Previsão de chegada<input name="etaAtual" type="datetime-local"></label>
+  <label>Local de embarque<input name="localEmbarque"></label>
+  <label style="grid-column:1/-1">Contêineres<input name="conteineres" placeholder="ABCU1234560, …"></label>
+  <button class="b p" style="grid-column:1/-1">Salvar</button>
+ </form>
+</div></div>
+
+<div class="popup" id="popup" role="alertdialog" aria-live="polite"></div>
+<div id="login"><form class="card" id="fLogin">
+ <h2>Radar Navio/CE Mercante</h2><p class="note">Entre com o login dos sistemas da Aduana.</p>
+ <input name="email" type="email" placeholder="E-mail" required autocomplete="username">
+ <input name="senha" type="password" placeholder="Senha" required autocomplete="current-password">
+ <button class="b p">Entrar</button><p class="note" id="loginErr"></p>
+</form></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const H=36e5,D=864e5,NOW0=Date.now();
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Z0-9]/g,'');
+const fD=t=>t?new Date(t).toLocaleDateString('pt-BR'):'—';
+const fDH=t=>t?new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+const rel=t=>{if(!t)return'';const d=t-Date.now(),a=Math.abs(d)/H;const s=a<1?Math.round(a*60)+' min':a<48?Math.round(a)+' h':Math.round(a/24)+' dias';return d>=0?'em '+s:'há '+s};
+const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
+
+/* ---------------- estado ---------------- */
+let MODE='demo',db=null,user=null;
+let procs=[],alertas=[],hist=[],robos=[];
+
+/* ---------------- demonstração ---------------- */
+function demo(){
+ const N=NOW0;
+ procs=[
+  {id:'MI260001',codigo:'MI-26/0001',idSigra:'1000001',importador:'TECIDOS TÉCNICOS EXEMPLO LTDA',cnpj:'00.000.000/0001-91',refCliente:'BL0000001',bl:'BL0000001',docCarga:'BL0000001',navio:'NAVIO EXEMPLO',viagem:'643W',imo:'9000000',ceMercante:'150000000000001',ceLocalizadaEm:N-3*D,conteineres:'ABCU1234560',localEmbarque:'CNSHA - Shanghai',recinto:'Recinto exemplo – Santos',terminalPorto:'DPW',dtEmbarque:N-43*D,etaInicial:N-2*D,etaAtual:N-2*D+11*H,etaFonte:'Sigraweb',dtChegadaBrasil:N-2*D+10*H,dtMarinhaMercante:N-D+16*H,dtRegistro:N-D+17*H,etaHistorico:[{de:N-4*D,para:N-2*D+11*H,fonte:'Porto de Santos',em:N-6*D}]},
+  {id:'MI265901',codigo:'MI-26/5901',idSigra:'1840210',importador:'METALÚRGICA VALE SUL LTDA',cnpj:'11.222.333/0001-44',refCliente:'PO 4500139441',bl:'MEDUJ1234567',navio:'MSC AURORA',viagem:'NA605R',imo:'9000001',etaInicial:N+6*D,etaAtual:N+8*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-24*D,terminalPorto:'BTP',localEmbarque:'Ningbo',etaHistorico:[{de:N+6*D,para:N+8*D,fonte:'Porto de Santos',em:N-3*H}]},
+  {id:'MI265902',codigo:'MI-26/5902',idSigra:'1840233',importador:'CERÂMICA PAULISTA S.A.',cnpj:'22.333.444/0001-55',refCliente:'Pedido 52430',bl:'HLCUSHA2611001',navio:'SANTOS EXPRESS',viagem:'2648W',imo:'9000002',etaInicial:N+4*D,etaAtual:N+4*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-30*D,terminalPorto:'Santos Brasil',localEmbarque:'Shanghai'},
+  {id:'MI265903',codigo:'MI-26/5903',idSigra:'1840301',importador:'QUÍMICA LITORAL LTDA',cnpj:'33.444.555/0001-66',refCliente:'IMP 029/2026',bl:'ONEYHAMF77210',navio:'ATLANTIC IPÊ',viagem:'051S',imo:'9000003',ceMercante:'152605300011223',ceLocalizadaEm:N-D,etaInicial:N+2*D,etaAtual:N+1.5*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-20*D,terminalPorto:'Ecoporto',localEmbarque:'Hamburgo'},
+  {id:'MI265904',codigo:'MI-26/5904',idSigra:'',importador:'TÊXTIL RIBEIRA LTDA',cnpj:'44.555.666/0001-77',refCliente:'CCL/EXP/103/26',bl:'',navio:'',viagem:'',etaInicial:null,etaAtual:null,dtEmbarque:null},
+  {id:'MI265905',codigo:'MI-26/5905',idSigra:'1840377',importador:'AUTOMAÇÃO BRASIL IND.',cnpj:'55.666.777/0001-88',refCliente:'Order#135885',bl:'COSU6402215870',navio:'ORIENT BAHIA',viagem:'036W',imo:'9000004',etaInicial:N+16*D,etaAtual:N+16*D,etaFonte:'Sigraweb',dtEmbarque:N-14*D,localEmbarque:'Xangai'},
+  {id:'MI265906',codigo:'MI-26/5906',idSigra:'1840390',importador:'METALÚRGICA VALE SUL LTDA',cnpj:'11.222.333/0001-44',refCliente:'PO 4500139217',bl:'MEDUJ1234590',navio:'MSC AURORA',viagem:'NA605R',imo:'9000001',etaInicial:N+6*D,etaAtual:N+8*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-24*D,terminalPorto:'BTP',localEmbarque:'Ningbo'}
+ ];
+ alertas=[
+  {id:'a1',tipo:'eta',titulo:'Alteração na previsão de chegada',processo:'MI-26/5901',navio:'MSC AURORA',detalhe:'+48 h · terminal BTP',de:N+6*D,para:N+8*D,fonte:'Porto de Santos – navios esperados',requerAprovacao:true,aprovado:null,aplicado:false,status:'novo',gravidade:'atencao',criadoEm:N-3*H},
+  {id:'a2',tipo:'eta',titulo:'Alteração na previsão de chegada',processo:'MI-26/5906',navio:'MSC AURORA',detalhe:'+48 h · terminal BTP',de:N+6*D,para:N+8*D,fonte:'Porto de Santos – navios esperados',requerAprovacao:true,aprovado:null,aplicado:false,status:'novo',gravidade:'atencao',criadoEm:N-3*H},
+  {id:'a3',tipo:'ce',titulo:'CE Mercante não localizada — chegada em 4 dia(s)',processo:'MI-26/5902',navio:'SANTOS EXPRESS',detalhe:'Consultar no Mercante: CNPJ 22.333.444/0001-55 · BL HLCUSHA2611001',status:'novo',gravidade:'erro',criadoEm:N-5*H},
+  {id:'a4',tipo:'ce',titulo:'CE Mercante localizada',processo:'MI-26/5903',navio:'ATLANTIC IPÊ',detalhe:'CE 152605300011223 preenchida no Sigraweb',status:'visto',gravidade:'ok',criadoEm:N-D},
+  {id:'a5',tipo:'pendencia',titulo:'Processo sem informações essenciais',processo:'MI-26/5904',detalhe:'Falta: navio, ID Sigra, previsão de chegada',status:'novo',gravidade:'info',criadoEm:N-8*H},
+  {id:'a6',tipo:'proximo',titulo:'Navio chega em até 48 h',processo:'MI-26/5903',navio:'ATLANTIC IPÊ',detalhe:'ETA '+fDH(N+1.5*D)+' · Ecoporto',status:'novo',gravidade:'info',criadoEm:N-2*H},
+  {id:'a7',tipo:'eta',titulo:'Alteração na previsão de chegada',processo:'MI-26/0001',navio:'NAVIO EXEMPLO',detalhe:'+48 h',de:N-4*D,para:N-2*D+11*H,fonte:'Porto de Santos – navios esperados',requerAprovacao:true,aprovado:true,aprovadoPor:'jefferson@aduana',aplicado:true,aplicadoEm:N-5*D,status:'resolvido',gravidade:'atencao',criadoEm:N-6*D}
+ ];
+ hist=[
+  {quem:'Robô Porto de Santos',tipoAutor:'robo',acao:'ETA alterado',processo:'MI-26/5901',detalhe:fDH(N+6*D)+' → '+fDH(N+8*D),em:N-3*H},
+  {quem:'Robô Vigia',tipoAutor:'robo',acao:'CE Mercante não localizada (prioridade)',processo:'MI-26/5902',detalhe:'chegada em 4 dias',em:N-5*H},
+  {quem:'Robô Sigraweb',tipoAutor:'robo',acao:'CE Mercante localizada',processo:'MI-26/5903',detalhe:'152605300011223',em:N-D},
+  {quem:'Robô Sigraweb',tipoAutor:'robo',acao:'DUIMP registrada',processo:'MI-26/0001',detalhe:fDH(N-D+17*H),em:N-D+17.2*H},
+  {quem:'Robô Sigraweb',tipoAutor:'robo',acao:'Previsão de Chegada atualizada no Sigraweb',processo:'MI-26/0001',detalhe:'aprovado por jefferson@aduana',em:N-5*D},
+  {quem:'jefferson@aduana',tipoAutor:'usuario',acao:'aprovou alteração de ETA',processo:'MI-26/0001',detalhe:'',em:N-5*D-H}
+ ];
+ robos=[
+  {nome:'Robô Porto de Santos',ok:true,mensagem:'214 navios na lista · 5 processos encontrados · 2 mudanças de ETA',ultimaExecucao:N-12*6e4},
+  {nome:'Robô Sigraweb',ok:true,mensagem:'6 processos lidos · 0 previsões gravadas · 0 erros · escrita desligada',ultimaExecucao:N-11*6e4},
+  {nome:'Robô Vigia',ok:true,mensagem:'2 novas pendências · 0 alertas antigos removidos',ultimaExecucao:N-11*6e4}
+ ];
+}
+
+/* ---------------- regras ---------------- */
+const ETAPAS=['Embarcado','CE localizada','Chegada','Marinha Mercante','Presença de carga','DUIMP registrada'];
+function etapa(p){
+ const f=[!!(p.dtEmbarque||p.etaAtual),!!p.ceMercante,!!(p.dtChegadaBrasil||p.atracacao),!!p.dtMarinhaMercante,!!p.dtPresencaCarga,!!p.dtRegistro];
+ let n=0;while(n<f.length&&f[n])n++;
+ const done=f.filter(Boolean).length;
+ const st=p.dtRegistro?['DUIMP registrada','p-green']:!f[0]?['Aguardando embarque','p-gray']:!f[1]?['Aguardando CE','p-orange']:!f[2]?['Aguardando chegada','p-blue']:!f[3]?['Aguardando Marinha Mercante','p-blue']:!f[4]?['Aguardando presença de carga','p-blue']:['Pronto para registro','p-green'];
+ return{f,done,pct:Math.round(done/6*100),st};
+}
+const alertasDe=cod=>alertas.filter(a=>a.processo===cod&&a.status!=='resolvido');
+const etaPendente=a=>(a.tipo==='eta'||a.tipo==='divergencia')&&a.requerAprovacao&&a.aprovado==null;
+const ehPendencia=a=>a.status!=='resolvido'&&(a.tipo==='pendencia'||a.tipo==='erro'||(a.tipo==='ce'&&a.gravidade!=='ok')||a.tipo==='divergencia');
+const ICO={eta:['⏱','p-orange'],ce:['CE','p-blue'],pendencia:['!','p-pink'],erro:['×','p-pink'],chegada:['⚓','p-green'],proximo:['48','p-blue'],divergencia:['≠','p-orange']};
+const icon=a=>{const[t,c]=ICO[a.tipo]||['•','p-gray'];return`<span class="ico ${a.gravidade==='ok'?'p-green':c}">${t}</span>`};
+const procBy=cod=>procs.find(p=>p.codigo===cod);
+
+/* ---------------- views ---------------- */
+function vPainel(){
+ const now=Date.now(),ativos=procs.filter(p=>!p.encerrado);
+ const semCE=ativos.filter(p=>!p.ceMercante).length;
+ const etaP=alertas.filter(etaPendente).length;
+ const prox=ativos.filter(p=>p.etaAtual&&p.etaAtual>now&&p.etaAtual-now<=7*D&&!p.dtChegadaBrasil);
+ const pend=alertas.filter(ehPendencia).length;
+ const att=alertas.filter(a=>a.status!=='resolvido'&&(etaPendente(a)||ehPendencia(a)||a.status==='novo')).sort((a,b)=>b.criadoEm-a.criadoEm).slice(0,8);
+ $('v-painel').innerHTML=`
+ <div class="kpis">
+  <a class="kpi" href="#pre-registro"><b>${ativos.length}</b><span>Processos monitorados</span></a>
+  <a class="kpi ${semCE?'warn':''}" href="#ce"><b>${semCE}</b><span>Aguardando CE</span></a>
+  <a class="kpi ${etaP?'warn':''}" href="#eta"><b>${etaP}</b><span>Alterações de ETA a aprovar</span></a>
+  <a class="kpi" href="#navios"><b>${prox.length}</b><span>Chegadas em 7 dias</span></a>
+  <a class="kpi ${pend?'err':''}" href="#pendencias"><b>${pend}</b><span>Pendências</span></a>
+ </div>
+ <div class="grid2">
+  <div class="card"><h2>Precisa de atenção</h2>${att.length?`<ul class="list">${att.map(liAlerta).join('')}</ul>`:'<p class="empty">Nada pendente agora. Os robôs continuam de olho.</p>'}</div>
+  <div>
+   <div class="card"><h2>Próximas chegadas</h2>${prox.length?`<ul class="list">${prox.sort((a,b)=>a.etaAtual-b.etaAtual).map(p=>`<li data-p="${esc(p.id)}" style="cursor:pointer"><span class="ico p-blue">${new Date(p.etaAtual).getDate()}</span><div><b>${esc(p.codigo)}</b> · ${esc(p.navio)}<div class="c">${esc(p.importador)} · ${esc(p.terminalPorto||p.recinto||'')}</div></div><span class="note mono">${fDH(p.etaAtual)}<br>${rel(p.etaAtual)}</span></li>`).join('')}</ul>`:'<p class="empty">Nenhuma chegada nos próximos 7 dias.</p>'}</div>
+   <div class="card"><h2>Robôs</h2>${roboCards()}</div>
+  </div>
+ </div>`;
+}
+function liAlerta(a){
+ const acao=etaPendente(a)?`<button class="b s p" data-aprovar="${esc(a.id)}">Aprovar</button>`:a.status!=='resolvido'?`<button class="b s" data-resolver="${esc(a.id)}">Resolver</button>`:'';
+ return`<li>${icon(a)}<div><b>${esc(a.titulo)}</b>${a.status==='novo'?' <span class="pill p-orange">novo</span>':''}<div class="c"><a href="#" data-cod="${esc(a.processo)}">${esc(a.processo)}</a>${a.navio?' · '+esc(a.navio):''}${a.de&&a.para?` · ${fD(a.de)} → <b>${fD(a.para)}</b>`:''}</div><div class="c">${esc(a.detalhe)}</div></div><div style="text-align:right"><span class="note">${rel(a.criadoEm)}</span><br>${acao}</div></li>`;
+}
+function roboCards(){
+ const now=Date.now();
+ return robos.length?`<ul class="list">${robos.map(r=>{const parado=now-(r.ultimaExecucao||0)>3*H;const ok=r.ok&&!parado;return`<li><span class="ico ${ok?'p-green':'p-pink'}">${ok?'✓':'!'}</span><div><b>${esc(r.nome)}</b><div class="c">${esc(r.mensagem)}</div></div><span class="note">${rel(r.ultimaExecucao)}</span></li>`}).join('')}</ul>`:'<p class="note">Os robôs ainda não rodaram.</p>';
+}
+function cardProc(p){
+ const e=etapa(p),al=alertasDe(p.codigo);
+ const mud=p.etaInicial&&p.etaAtual&&Math.abs(p.etaAtual-p.etaInicial)>=H;
+ const warn=al.find(a=>etaPendente(a))?'Previsão alterada. Conferência necessária.':al.find(a=>a.tipo==='ce'&&a.gravidade!=='ok')?'CE Mercante ainda não localizada.':al.find(a=>a.tipo==='pendencia')?al.find(a=>a.tipo==='pendencia').detalhe:'';
+ return`<article class="proc" data-p="${esc(p.id)}">
+  <div class="hd"><div><div class="cod">${esc(p.codigo)}</div><div class="c">${esc(p.importador)}</div></div><span class="pill ${e.st[1]}">${e.st[0]}</span></div>
+  <div class="row" style="margin-top:8px"><span>Navio: <b>${esc(p.navio||'—')}</b>${p.viagem?' · '+esc(p.viagem):''}</span><span>CE: <b class="mono">${esc(p.ceMercante||'—')}</b></span></div>
+  <div class="row"><span>ETA inicial: <b>${fD(p.etaInicial)}</b></span><span style="color:${mud?'var(--orange)':'var(--green)'}">ETA atual: <b style="color:inherit">${fD(p.etaAtual)}</b></span></div>
+  <div class="bar"><i class="${e.pct===100?'ok':''}" style="width:${e.pct}%"></i></div>
+  <div class="steps">${ETAPAS.map((s,i)=>`<span class="${e.f[i]?'d':''}">${s}</span>`).join('')}</div>
+  ${warn?`<div class="warn">⚠ ${esc(warn)}</div>`:e.pct===100?'<div class="okline">✓ Dados conferidos pelos robôs.</div>':''}
+ </article>`;
+}
+function vPre(){
+ const q=norm($('q').value),fc=$('fCli'),fn=$('fNav'),fp=$('fPrev').value,now=Date.now();
+ const cli=[...new Set(procs.map(p=>p.importador))].sort(),nav=[...new Set(procs.map(p=>p.navio).filter(Boolean))].sort();
+ const cv=fc.value,nv=fn.value;
+ fc.innerHTML='<option value="">Todos os importadores</option>'+cli.map(c=>`<option>${esc(c)}</option>`).join('');fc.value=cli.includes(cv)?cv:'';
+ fn.innerHTML='<option value="">Todos os navios</option>'+nav.map(c=>`<option>${esc(c)}</option>`).join('');fn.value=nav.includes(nv)?nv:'';
+ const rows=procs.filter(p=>!p.encerrado).filter(p=>{
+  if(fc.value&&p.importador!==fc.value)return false;if(fn.value&&p.navio!==fn.value)return false;
+  if(fp==='passou'&&!(p.etaAtual&&p.etaAtual<now&&!p.dtChegadaBrasil))return false;
+  if(fp&&fp!=='passou'&&!(p.etaAtual&&p.etaAtual>=now-D&&p.etaAtual-now<=+fp*D))return false;
+  return!q||norm([p.codigo,p.importador,p.navio,p.bl,p.ceMercante,p.refCliente,p.conteineres].join(' ')).includes(q)})
+  .sort((a,b)=>(a.dtRegistro?1:0)-(b.dtRegistro?1:0)||(a.etaAtual||9e15)-(b.etaAtual||9e15));
+ $('prList').innerHTML=rows.map(cardProc).join('')||'<p class="empty card">Nenhum processo com esses filtros.</p>';
+}
+function vNavios(){
+ const now=Date.now(),m=new Map();
+ procs.filter(p=>p.navio&&!p.encerrado).forEach(p=>{const k=norm(p.navio)+'|'+norm(p.viagem);if(!m.has(k))m.set(k,{navio:p.navio,viagem:p.viagem,imo:p.imo,eta:p.etaAtual,fonte:p.etaFonte,terminal:p.terminalPorto||'',leitura:p.portoUltimaLeitura,chegou:p.dtChegadaBrasil||p.atracacao,procs:[]});const v=m.get(k);v.procs.push(p);if(p.imo)v.imo=p.imo});
+ const vs=[...m.values()].sort((a,b)=>(a.chegou?1:0)-(b.chegou?1:0)||(a.eta||9e15)-(b.eta||9e15));
+ const lk=v=>v.imo?`<a href="https://www.vesselfinder.com/pt/vessels/details/${encodeURIComponent(v.imo)}" target="_blank" rel="noopener">VesselFinder</a> · <a href="https://www.marinetraffic.com/en/ais/details/ships/imo:${encodeURIComponent(v.imo)}" target="_blank" rel="noopener">MarineTraffic</a>`:`<a href="https://www.vesselfinder.com/pt/vessels?name=${encodeURIComponent(v.navio)}" target="_blank" rel="noopener">VesselFinder</a>`;
+ $('v-navios').innerHTML=`<div class="card"><h2>Radar de Navios</h2><p class="note">ETA lido pelo Robô Porto de Santos na lista oficial de navios esperados. Chegada à barra e atracação podem ser confirmadas pelo Semafórico no detalhe do processo.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Navio / viagem</th><th>IMO</th><th>ETA</th><th>Terminal</th><th>Fonte</th><th>Processos</th><th>Acompanhar</th></tr></thead><tbody>
+ ${vs.map(v=>`<tr><td><b>${esc(v.navio)}</b><div class="note">${esc(v.viagem||'—')}</div></td><td class="mono">${esc(v.imo||'—')}</td><td class="num">${v.chegou?'<span class="pill p-green">Chegou</span>':fDH(v.eta)+`<div class="note">${rel(v.eta)}</div>`}</td><td>${esc(v.terminal||'—')}</td><td class="note">${esc(v.fonte||'—')}${v.leitura?'<br>lido '+rel(v.leitura):''}</td><td>${v.procs.map(p=>`<a href="#" data-cod="${esc(p.codigo)}">${esc(p.codigo)}</a>`).join('<br>')}</td><td class="note">${lk(v)}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Nenhum navio informado nos processos.</td></tr>'}
+ </tbody></table></div></div>`;
+}
+function vCE(){
+ const now=Date.now(),ps=procs.filter(p=>!p.encerrado).sort((a,b)=>(a.ceMercante?1:0)-(b.ceMercante?1:0)||(a.etaAtual||9e15)-(b.etaAtual||9e15));
+ $('v-ce').innerHTML=`<div class="card"><h2>Radar CE Mercante</h2><p class="note">Os robôs leem a CE preenchida no Sigraweb e cobram as que faltam quando a chegada se aproxima (10 dias; prioridade alta com 5 dias). A consulta no Mercante continua manual por enquanto: copie CNPJ e BL e consulte pelo Sigraweb ou pelo site do Mercante.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Processo</th><th>Importador / CNPJ</th><th>BL / Doc. carga</th><th>Chegada</th><th>CE Mercante</th><th></th></tr></thead><tbody>
+ ${ps.map(p=>{const dias=p.etaAtual?Math.round((p.etaAtual-now)/D):null;const pr=p.ceMercante?'<span class="pill p-green">Localizada</span>':dias==null?'<span class="pill p-gray">Sem previsão</span>':dias<=5?'<span class="pill p-pink">Prioridade alta</span>':dias<=10?'<span class="pill p-orange">Consultar</span>':'<span class="pill p-gray">Aguardar</span>';
+ return`<tr><td><a href="#" data-cod="${esc(p.codigo)}"><b>${esc(p.codigo)}</b></a></td><td>${esc(p.importador)}<div class="note mono">${esc(p.cnpj||'—')}</div></td><td class="mono">${esc(p.bl||p.docCarga||'—')}</td><td class="num">${fD(p.etaAtual)}${dias!=null&&!p.dtChegadaBrasil?`<div class="note">${dias>=0?'em '+dias+' dia(s)':'passou'}</div>`:''}</td><td class="mono">${p.ceMercante?esc(p.ceMercante)+`<div class="note">${p.ceLocalizadaEm?'localizada '+rel(p.ceLocalizadaEm):''}</div>`:'—'} ${pr}</td><td>${p.ceMercante?'':`<button class="b s" data-copy="${esc(p.cnpj||'')}">Copiar CNPJ</button> <button class="b s" data-copy="${esc(p.bl||p.docCarga||'')}">Copiar BL</button>`}</td></tr>`}).join('')}
+ </tbody></table></div>
+ <p class="note">Mercante: <a href="https://www.mercante.transportes.gov.br/g36127/servlet/serpro.siscomex.mercante.servlet.MercanteController" target="_blank" rel="noopener">abrir o sistema Mercante</a> (com certificado digital).</p></div>`;
+}
+function vETA(){
+ const lst=alertas.filter(a=>a.tipo==='eta'||a.tipo==='divergencia').sort((a,b)=>(etaPendente(b)?1:0)-(etaPendente(a)?1:0)||b.criadoEm-a.criadoEm);
+ const st=a=>a.aplicado?'<span class="pill p-green">Gravada no Sigraweb</span>':a.aprovado===true?(a.erroAplicacao?'<span class="pill p-pink">Erro ao gravar</span>':'<span class="pill p-blue">Aprovada · aguardando robô</span>'):a.aprovado===false?'<span class="pill p-gray">Descartada</span>':'<span class="pill p-orange">Aguardando aprovação</span>';
+ $('v-eta').innerHTML=`<div class="card"><h2>Alterações de ETA</h2><p class="note">Nada é gravado no Sigraweb sem aprovação. Ao aprovar, o Robô Sigraweb atualiza a Previsão de Chegada do Follow-up na próxima rodada (até 30 min) e registra no histórico.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Processo</th><th>Navio</th><th>Previsão anterior</th><th>Nova previsão</th><th>Fonte</th><th>Situação</th><th></th></tr></thead><tbody>
+ ${lst.map(a=>`<tr><td><a href="#" data-cod="${esc(a.processo)}"><b>${esc(a.processo)}</b></a><div class="note">${a.tipo==='divergencia'?'Divergência Sigraweb × fonte':esc(a.detalhe)}</div></td><td>${esc(a.navio||'—')}</td><td class="num">${fDH(a.de)}</td><td class="num"><b>${fDH(a.para)}</b></td><td class="note">${esc(a.fonte||'—')}<br>${rel(a.criadoEm)}</td><td>${st(a)}${a.aprovadoPor?`<div class="note">${esc(a.aprovadoPor)}</div>`:''}</td><td style="white-space:nowrap">${etaPendente(a)?`<button class="b s p" data-aprovar="${esc(a.id)}">Aprovar</button> <button class="b s" data-descartar="${esc(a.id)}">Descartar</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Nenhuma alteração de previsão registrada.</td></tr>'}
+ </tbody></table></div></div>`;
+}
+function vPend(){
+ const lst=alertas.filter(ehPendencia).sort((a,b)=>b.criadoEm-a.criadoEm);
+ $('v-pendencias').innerHTML=`<div class="card"><h2>Pendências para análise humana</h2>${lst.length?`<ul class="list">${lst.map(liAlerta).join('')}</ul>`:'<p class="empty">Sem pendências.</p>'}</div>`;
+}
+function vHist(){
+ const h=[...hist].sort((a,b)=>b.em-a.em).slice(0,300);
+ $('v-historico').innerHTML=`<div class="card"><h2>Histórico</h2><p class="note">Tudo o que os robôs e os colaboradores fizeram, do mais recente para o mais antigo.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Processo</th><th>Detalhe</th></tr></thead><tbody>
+ ${h.map(x=>`<tr><td class="num">${fDH(x.em)}</td><td>${x.tipoAutor==='robo'?'<span class="pill p-blue">robô</span> ':''}${esc(x.quem)}</td><td>${esc(x.acao)}</td><td>${x.processo?`<a href="#" data-cod="${esc(x.processo)}">${esc(x.processo)}</a>`:''}</td><td class="note">${esc(x.detalhe)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Sem registros.</td></tr>'}
+ </tbody></table></div></div>`;
+}
+function robosBox(){const el=$('robosBox');if(el)el.innerHTML=robos.map(r=>`<div class="box" style="margin:0"><h3>${esc(r.nome)}</h3><p class="c" style="margin:0 0 6px">${esc(r.mensagem)}</p><span class="pill ${r.ok&&Date.now()-r.ultimaExecucao<3*H?'p-green':'p-pink'}">${r.ok?'ok':'falhou'} · ${rel(r.ultimaExecucao)}</span></div>`).join('')||'<p class="note">Ainda não rodaram.</p>'}
+function vDados(){
+ if($('robosBox')){robosBox();return}
+ $('v-dados').innerHTML=`<div class="card"><h2>Robôs</h2><div class="robos" id="robosBox"></div>
+ <p class="note">Rodam sozinhos no GitHub Actions a cada 30 minutos, das 6h às 23h. Não usam o computador de ninguém nem créditos do Claude.</p></div>
+ <div class="grid2">
+  <div class="card"><h2>Importar do Sigraweb</h2><p class="note">Exporte a lista "Processos de Importação" (aba Consultas, modal Marítimo) e cole aqui o CSV. Colunas reconhecidas: Importador (com CNPJ entre parênteses), Código, Ref. do Cliente, HAWB/BL, Data de Embarque, Previsão de Chegada de Carga, ID Sigra, Navio, Viagem, CE Mercante. Processos já existentes são atualizados, não duplicados.</p>
+   <input type="file" id="fileCsv" accept=".csv,.txt" style="width:100%;margin-bottom:8px"><textarea id="csv" placeholder="Importador;Código;Ref. do Cliente;HAWB;Data de Embarque;Previsão de Chegada de Carga;ID Sigra;Navio"></textarea>
+   <div class="tools" style="margin-top:10px"><button class="b p" id="btnImp">Importar</button><span class="note" id="impRes"></span></div></div>
+  <div class="card"><h2>Ler BL (PDF)</h2><p class="note">Escolha o PDF do conhecimento de embarque. O leitor tenta achar navio, viagem, número do BL, portos, contêineres e CNPJ. Funciona com PDF de texto; PDF escaneado (imagem) precisa ser digitado.</p>
+   <input type="file" id="fileBl" accept="application/pdf" style="width:100%"><div id="blRes"></div></div>
+ </div>`;
+ robosBox();
+}
+
+/* ---------------- detalhe ---------------- */
+let openId=null;
+function openProc(id){
+ const p=procs.find(x=>x.id===id);if(!p)return;openId=id;
+ const e=etapa(p),al=alertasDe(p.codigo),dl=t=>t?new Date(t-new Date(t).getTimezoneOffset()*6e4).toISOString().slice(0,16):'';
+ const eh=[...(p.etaHistorico||[])].sort((a,b)=>b.em-a.em);
+ $('drawer').innerHTML=`<button class="b x" id="dClose">Fechar</button>
+ <h2 style="font-size:26px;font-weight:300;margin:4px 0">${esc(p.codigo)}</h2><p style="margin:0 0 8px"><span class="pill ${e.st[1]}">${e.st[0]}</span></p>
+ <dl><dt>Importador</dt><dd>${esc(p.importador)}</dd><dt>CNPJ</dt><dd class="mono">${esc(p.cnpj||'—')}</dd><dt>Ref. do cliente</dt><dd>${esc(p.refCliente||'—')}</dd>
+ <dt>ID Sigra</dt><dd>${p.idSigra?`<a href="https://app.sigraweb.com/#/importacao/${encodeURIComponent(p.idSigra)}" target="_blank" rel="noopener">${esc(p.idSigra)} · abrir no Sigraweb</a>`:'—'}</dd>
+ <dt>Doc. carga / BL</dt><dd class="mono">${esc(p.bl||p.docCarga||'—')}</dd><dt>CE Mercante</dt><dd class="mono">${esc(p.ceMercante||'não localizada')}</dd>
+ <dt>Navio / viagem</dt><dd>${esc(p.navio||'—')} ${esc(p.viagem||'')}${p.imo?' · IMO '+esc(p.imo):''}</dd><dt>Embarque</dt><dd>${esc(p.localEmbarque||'—')} · ${fD(p.dtEmbarque)}</dd>
+ <dt>Recinto / terminal</dt><dd>${esc(p.recinto||p.terminalPorto||'—')}</dd><dt>Contêineres</dt><dd class="mono">${esc(p.conteineres||'—')}</dd>
+ <dt>ETA inicial</dt><dd>${fDH(p.etaInicial)}</dd><dt>ETA atual</dt><dd><b>${fDH(p.etaAtual)}</b> ${p.etaFonte?`<span class="note">(${esc(p.etaFonte)})</span>`:''}</dd></dl>
+ <div class="box"><h3>Etapas</h3><div class="bar"><i class="${e.pct===100?'ok':''}" style="width:${e.pct}%"></i></div>
+ <dl><dt>Chegada no Brasil</dt><dd>${fDH(p.dtChegadaBrasil)}</dd><dt>Marinha Mercante</dt><dd>${fDH(p.dtMarinhaMercante)}</dd><dt>Presença de carga</dt><dd>${fDH(p.dtPresencaCarga)}</dd><dt>Registro DUIMP</dt><dd>${fDH(p.dtRegistro)}</dd></dl></div>
+ <div class="box"><h3>Confirmado pelo Semafórico</h3><div class="form"><label>Chegada à barra<input type="datetime-local" id="sBarra" value="${dl(p.chegadaBarra)}"></label><label>Atracação<input type="datetime-local" id="sAtr" value="${dl(p.atracacao)}"></label></div><button class="b s p" id="sSave" style="margin-top:8px">Salvar horários</button></div>
+ ${eh.length?`<div class="box"><h3>Histórico da previsão</h3><ul class="tl">${eh.map(h=>`<li>${fD(h.de)} → <b>${fD(h.para)}</b><div class="note">${esc(h.fonte)} · ${fDH(h.em)}</div></li>`).join('')}</ul></div>`:''}
+ ${al.length?`<div class="box"><h3>Alertas abertos</h3><ul class="list">${al.map(liAlerta).join('')}</ul></div>`:''}
+ <div class="tools"><button class="b" id="dEdit">Editar</button><button class="b" id="dEnc">Encerrar monitoramento</button></div>`;
+ $('drawer').classList.add('open');
+}
+
+/* ---------------- gravação ---------------- */
+const LS='radar-navio-ce-demo';
+const saveDemo=()=>{try{localStorage.setItem(LS,JSON.stringify({procs,alertas,hist}))}catch(e){}};
+async function logUser(acao,processo,detalhe){
+ const h={quem:user?.email||'demonstração',tipoAutor:'usuario',acao,processo:processo||'',detalhe:detalhe||'',em:Date.now()};
+ if(MODE==='live')await db.collection('ra_historico').add(h);else{hist.push(h);saveDemo()}
+}
+async function setProc(list){
+ if(MODE==='live'){const b=db.batch();list.forEach(p=>{const{id,...d}=p;b.set(db.collection('ra_processos').doc(id),{...d,atualizadoEm:Date.now(),atualizadoPor:user?.email||''},{merge:true})});await b.commit()}
+ else{list.forEach(p=>{const i=procs.findIndex(x=>x.id===p.id);i>=0?procs[i]={...procs[i],...p}:procs.push(p)});saveDemo();render()}
+}
+async function setAlerta(id,d){
+ if(MODE==='live')await db.collection('ra_alertas').doc(id).set(d,{merge:true});
+ else{const a=alertas.find(x=>x.id===id);Object.assign(a,d);saveDemo();render()}
+}
+
+/* ---------------- importação CSV ---------------- */
+const pData=s=>{s=String(s||'').trim();const m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2}))?/);if(!m)return null;const y=+m[3]<100?2000+ +m[3]:+m[3];return new Date(y,m[2]-1,m[1],m[4]||12,m[5]||0).getTime()};
+function parseCSV(txt){
+ const L=txt.replace(/\r/g,'').split('\n').filter(l=>l.trim());if(L.length<2)return[];
+ const sep=L[0].includes('\t')?'\t':L[0].split(';').length>=L[0].split(',').length?';':',';
+ const split=l=>l.split(new RegExp(sep+'(?=(?:[^"]*"[^"]*")*[^"]*$)')).map(x=>x.replace(/^"|"$/g,'').trim());
+ const hd=split(L[0]).map(h=>norm(h));
+ const ix=(...n)=>hd.findIndex(h=>n.some(k=>h===k||h.startsWith(k)));
+ const I={imp:ix('IMPORTADOR'),cod:ix('CODIGO','PROCESSO'),ref:ix('REFDOCLIENTE','REFERENCIA','REFCLIENTE'),bl:ix('HAWB','BL','DOCCARGA','CONHECIMENTO'),emb:ix('DATADEEMBARQUE','EMBARQUE'),eta:ix('PREVISAODECHEGADA','ETA'),id:ix('IDSIGRA','ID'),nav:ix('NAVIO','VEICULO'),via:ix('VIAGEM'),ce:ix('CEMERCANTE','CE'),cnpj:ix('CNPJ')};
+ return L.slice(1).map(l=>{const c=split(l),g=k=>I[k]>=0?(c[I[k]]||''):'';
+  let imp=g('imp'),cnpj=g('cnpj');const m=imp.match(/^(.*?)\s*\(([\d./-]{14,20})\)\s*$/);if(m){imp=m[1];cnpj=cnpj||m[2]}
+  const cod=g('cod');if(!/^[A-Z]{2}-?\d{2}\/\d+/i.test(cod))return null;
+  const o={id:norm(cod),codigo:cod.toUpperCase(),importador:imp};
+  const set=(k,v)=>{if(v)o[k]=v};set('cnpj',cnpj);set('refCliente',g('ref'));set('bl',g('bl'));set('idSigra',g('id').replace(/\D/g,''));set('navio',g('nav').toUpperCase());set('viagem',g('via'));set('ceMercante',g('ce').replace(/\D/g,''));
+  const em=pData(g('emb'));if(em)o.dtEmbarque=em;const et=pData(g('eta'));if(et)o.etaAtual=et;
+  return o}).filter(Boolean).filter(o=>/^MI/.test(o.codigo));
+}
+async function importar(){
+ const n=parseCSV($('csv').value);if(!n.length){$('impRes').textContent='Nenhum processo marítimo (MI-) encontrado.';return}
+ n.forEach(o=>{const old=procs.find(p=>p.id===o.id);if(o.etaAtual&&!(old&&old.etaInicial))o.etaInicial=old?.etaAtual||o.etaAtual;if(o.etaAtual&&!(old&&old.etaFonte))o.etaFonte='Sigraweb (planilha)';if(old&&old.etaAtual&&o.etaFonte==null)delete o.etaAtual});
+ await setProc(n);await logUser('importou planilha do Sigraweb','',n.length+' processos');$('impRes').textContent=n.length+' processos importados/atualizados.';
+}
+
+/* ---------------- leitor de BL ---------------- */
+async function lerBL(file){
+ const out=$('blRes');out.innerHTML='<p class="note">Lendo o PDF…</p>';
+ try{
+  if(!window.pdfjsLib){await load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let txt='';
+  for(let i=1;i<=Math.min(pdf.numPages,4);i++){const pg=await pdf.getPage(i);const c=await pg.getTextContent();txt+=c.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('')+'\n'}
+  if(txt.replace(/\s/g,'').length<40){out.innerHTML='<p class="warn">Este PDF é uma imagem escaneada, sem texto. Digite os dados no processo.</p>';return}
+  const T=txt.replace(/[ \t]+/g,' ');
+  const after=(re)=>{const m=T.match(re);return m?m[1].trim().replace(/\s+/g,' '):''};
+  const r={navio:after(/(?:Vessel|Ocean Vessel|Navio)[^\n:]*?[:\s]+([A-Z][A-Z0-9 .\-]{3,30}?)(?=\s{2,}|\s+(?:Voy|Voyage|V\.|\d{3,}[A-Z]?\b)|\n)/i),
+   viagem:after(/(?:Voyage\s*No\.?|Voy\.?\s*No\.?|Viagem)[^\n:]*?[:\s]+([A-Z0-9\/\-]{2,12})/i),
+   bl:after(/(?:B\/L\s*No\.?|Bill of Lading No\.?|BL No\.?)[:\s]+([A-Z0-9]{6,20})/i),
+   embarque:after(/Port of Loading[^\n:]*?[:\s]+([A-Z][A-Z ,\-]{2,30})/i),
+   descarga:after(/Port of Discharge[^\n:]*?[:\s]+([A-Z][A-Z ,\-]{2,30})/i),
+   conteineres:[...new Set((T.match(/\b[A-Z]{4}\s?\d{7}\b/g)||[]).map(c=>c.replace(/\s/g,'')))].join(', '),
+   cnpj:(T.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/)||[''])[0]};
+  const opts=procs.map(p=>`<option value="${esc(p.id)}" ${r.bl&&norm(p.bl)===norm(r.bl)?'selected':''}>${esc(p.codigo)} · ${esc(p.importador)}</option>`).join('');
+  out.innerHTML=`<div class="box"><h3>Encontrado no BL (confira antes de salvar)</h3><div class="form">
+   ${[['navio','Navio'],['viagem','Viagem'],['bl','Nº do BL'],['embarque','Porto de embarque'],['descarga','Porto de descarga'],['cnpj','CNPJ do consignatário'],['conteineres','Contêineres']].map(([k,l])=>`<label${k==='conteineres'?' style="grid-column:1/-1"':''}>${l}<input data-bl="${k}" value="${esc(r[k])}"></label>`).join('')}
+   <label style="grid-column:1/-1">Aplicar no processo<select id="blProc"><option value="">— escolha —</option>${opts}</select></label></div>
+   <button class="b p" id="blSave" style="margin-top:10px">Salvar no processo</button></div>`;
+ }catch(e){out.innerHTML='<p class="warn">Não consegui ler este PDF.</p>'}
+}
+
+/* ---------------- alertas / pop-up ---------------- */
+const SEEN='radar-navio-ce-vistos';
+let vistos=new Set();try{vistos=new Set(JSON.parse(localStorage.getItem(SEEN)||'[]'))}catch(e){}
+const marcarVisto=id=>{vistos.add(id);try{localStorage.setItem(SEEN,JSON.stringify([...vistos].slice(-500)))}catch(e){}};
+let popAtual=null;
+function popup(){
+ if($('popup').classList.contains('show'))return;
+ const a=alertas.filter(a=>a.status==='novo'&&!vistos.has(a.id)&&Date.now()-a.criadoEm<D&&(etaPendente(a)||a.gravidade==='erro'||a.tipo==='chegada'||a.tipo==='ce')).sort((a,b)=>b.criadoEm-a.criadoEm)[0];
+ if(!a)return;popAtual=a;
+ $('popup').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:17px">🔔 ${esc(a.titulo)}</b><span class="pill ${a.gravidade==='ok'?'p-green':a.gravidade==='erro'?'p-pink':'p-orange'}">${a.gravidade==='ok'?'Boa notícia':'Atenção'}</span></div>
+ <p style="margin:8px 0 0"><b>Processo ${esc(a.processo)}</b>${a.navio?' · '+esc(a.navio):''}</p>
+ ${a.de&&a.para?`<div class="two"><div>Previsão anterior<b>${fD(a.de)}</b></div><div>Nova previsão<b>${fD(a.para)}</b></div></div>`:`<p class="c">${esc(a.detalhe)}</p>`}
+ <p class="note" style="margin:0 0 10px">Fonte: ${esc(a.fonte||a.tipo)} · ${rel(a.criadoEm)}</p>
+ <div class="tools" style="margin:0"><button class="b k" id="popVer" style="flex:1">Ver detalhamento do alerta</button><button class="b" id="popOk">Ok</button></div>`;
+ $('popup').classList.add('show');
+ if(MODE==='live'&&document.hidden&&'Notification' in window&&Notification.permission==='granted')try{new Notification('Radar Navio/CE Mercante',{body:a.titulo+' — '+a.processo})}catch(e){}
+}
+function bell(){
+ const n=alertas.filter(a=>a.status==='novo'&&!vistos.has(a.id)).length;$('bellN').hidden=!n;$('bellN').textContent=n;
+ const cnt={eta:alertas.filter(etaPendente).length,pendencias:alertas.filter(ehPendencia).length};
+ document.querySelectorAll('#nav a').forEach(a=>{const k=a.hash.slice(1);a.querySelector('b')?.remove();if(cnt[k])a.insertAdjacentHTML('beforeend',`<b>${cnt[k]}</b>`)});
+}
+function central(){
+ const lst=[...alertas].filter(a=>a.status!=='resolvido').sort((a,b)=>b.criadoEm-a.criadoEm);
+ $('drawer').innerHTML=`<button class="b x" id="dClose">Fechar</button><h2>Central de alertas</h2>
+ <div class="tools"><button class="b s" id="todosVistos">Marcar todos como vistos</button>${'Notification' in window&&MODE==='live'?'<button class="b s" id="notif">Avisar no Windows</button>':''}</div>
+ ${lst.length?`<ul class="list">${lst.map(liAlerta).join('')}</ul>`:'<p class="empty">Nenhum alerta aberto.</p>'}`;
+ $('drawer').classList.add('open');openId=null;
+}
+
+/* ---------------- render / navegação ---------------- */
+const VIEWS={painel:vPainel,'pre-registro':vPre,navios:vNavios,ce:vCE,eta:vETA,pendencias:vPend,historico:vHist,dados:vDados};
+function view(){const v=(location.hash||'#painel').slice(1);return VIEWS[v]?v:'painel'}
+function render(){
+ const v=view();
+ document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='v-'+v);
+ document.querySelectorAll('#nav a').forEach(a=>a.setAttribute('aria-current',a.hash==='#'+v?'page':'false'));
+ VIEWS[v]();
+ bell();popup();
+ if(openId&&$('drawer').classList.contains('open'))openProc(openId);
+ if(MODE==='live'){const on=robos.some(r=>Date.now()-r.ultimaExecucao<45*6e4);$('dot').classList.toggle('off',!on);$('modo').textContent=on?'Robôs ativos':'Robôs sem rodar há mais de 45 min'}
+}
+window.addEventListener('hashchange',()=>{$('drawer').classList.remove('open');openId=null;render();window.scrollTo(0,0)});
+
+/* ---------------- eventos ---------------- */
+let editId=null;
+document.addEventListener('click',async e=>{
+ const t=e.target;
+ if(t.id==='dClose'){$('drawer').classList.remove('open');openId=null;return}
+ if(t.hasAttribute('data-close')){t.closest('.modal').classList.remove('open');return}
+ if(t.dataset.aprovar){const a=alertas.find(x=>x.id===t.dataset.aprovar);await setAlerta(a.id,{aprovado:true,aprovadoPor:user?.email||'demonstração',aprovadoEm:Date.now(),status:'visto'});await logUser('aprovou alteração de ETA',a.processo,fDH(a.de)+' → '+fDH(a.para));toast('Aprovado. O robô grava no Sigraweb na próxima rodada.');return}
+ if(t.dataset.descartar){const a=alertas.find(x=>x.id===t.dataset.descartar);await setAlerta(a.id,{aprovado:false,status:'resolvido',aprovadoPor:user?.email||'demonstração'});await logUser('descartou alteração de ETA',a.processo,'');toast('Alteração descartada');return}
+ if(t.dataset.resolver){const a=alertas.find(x=>x.id===t.dataset.resolver);await setAlerta(a.id,{status:'resolvido',resolvidoPor:user?.email||'demonstração',resolvidoEm:Date.now()});await logUser('resolveu pendência',a.processo,a.titulo);toast('Pendência resolvida');return}
+ if(t.dataset.copy!==undefined){navigator.clipboard.writeText(t.dataset.copy).then(()=>toast('Copiado: '+t.dataset.copy),()=>toast(t.dataset.copy));return}
+ const cod=t.closest('[data-cod]');if(cod){e.preventDefault();const p=procBy(cod.dataset.cod);if(p)openProc(p.id);return}
+ if(t.id==='popVer'){const a=popAtual;marcarVisto(a.id);$('popup').classList.remove('show');location.hash=a.tipo==='eta'||a.tipo==='divergencia'?'#eta':a.tipo==='ce'?'#ce':'#pendencias';const p=procBy(a.processo);if(p)setTimeout(()=>openProc(p.id),50);return}
+ if(t.id==='popOk'){marcarVisto(popAtual.id);$('popup').classList.remove('show');setTimeout(()=>{bell();popup()},400);return}
+ if(t.id==='btnBell'||t.closest('#btnBell')){central();return}
+ if(t.id==='todosVistos'){alertas.forEach(a=>marcarVisto(a.id));bell();central();return}
+ if(t.id==='notif'){Notification.requestPermission().then(p=>toast(p==='granted'?'Avisos do Windows ativados':'Permissão negada'));return}
+ if(t.id==='btnNovo'){editId=null;$('fProc').reset();$('mProcT').textContent='Novo processo';$('mProc').classList.add('open');return}
+ if(t.id==='dEdit'){const p=procs.find(x=>x.id===openId);editId=p.id;const f=$('fProc');for(const el of f.elements){if(!el.name)continue;el.value=el.name==='etaAtual'?(p.etaAtual?new Date(p.etaAtual-new Date(p.etaAtual).getTimezoneOffset()*6e4).toISOString().slice(0,16):''):(p[el.name]??'')}$('mProcT').textContent='Editar '+p.codigo;$('mProc').classList.add('open');return}
+ if(t.id==='dEnc'){if(!t.dataset.ok){t.dataset.ok=1;t.textContent='Confirmar encerramento';return}const p=procs.find(x=>x.id===openId);await setProc([{id:p.id,encerrado:true}]);await logUser('encerrou o monitoramento',p.codigo,'');$('drawer').classList.remove('open');toast('Processo encerrado');return}
+ if(t.id==='sSave'){const p=procs.find(x=>x.id===openId);const b=$('sBarra').value?new Date($('sBarra').value).getTime():null,a=$('sAtr').value?new Date($('sAtr').value).getTime():null;await setProc([{id:p.id,chegadaBarra:b,atracacao:a}]);await logUser('registrou horários do Semafórico',p.codigo,`barra ${fDH(b)} · atracação ${fDH(a)}`);toast('Horários salvos');return}
+ if(t.id==='btnImp'){importar();return}
+ if(t.id==='blSave'){const id=$('blProc').value;if(!id){toast('Escolha o processo');return}const v={};document.querySelectorAll('[data-bl]').forEach(i=>{if(i.value.trim())v[i.dataset.bl]=i.value.trim()});const p=procs.find(x=>x.id===id);const u={id};if(v.navio)u.navio=v.navio.toUpperCase();if(v.viagem)u.viagem=v.viagem;if(v.bl)u.bl=v.bl;if(v.conteineres)u.conteineres=v.conteineres;if(v.embarque)u.localEmbarque=v.embarque;if(v.cnpj&&!p.cnpj)u.cnpj=v.cnpj;
+  if(p.navio&&u.navio&&norm(p.navio)!==norm(u.navio)){await logUser('BL com navio diferente do cadastrado',p.codigo,p.navio+' × '+u.navio);if(MODE==='live')await db.collection('ra_alertas').add({tipo:'pendencia',titulo:'Navio do BL diferente do cadastrado',processo:p.codigo,navio:u.navio,detalhe:`Cadastrado ${p.navio} · BL ${u.navio} (possível transbordo)`,status:'novo',gravidade:'atencao',criadoEm:Date.now()});toast('Navio diferente: gerei uma pendência');return}
+  await setProc([u]);await logUser('leu o BL e atualizou o processo',p.codigo,Object.keys(u).filter(k=>k!=='id').join(', '));toast('Processo atualizado');return}
+ const pc=t.closest('[data-p]');if(pc&&!t.closest('button')&&!t.closest('a')){openProc(pc.dataset.p);return}
+});
+document.addEventListener('change',e=>{
+ if(e.target.id==='fileCsv'){const f=e.target.files[0];if(f)f.arrayBuffer().then(b=>{let t=new TextDecoder('utf-8').decode(b);if(t.includes('�'))t=new TextDecoder('windows-1252').decode(b);$('csv').value=t})}
+ if(e.target.id==='fileBl'&&e.target.files[0])lerBL(e.target.files[0]);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('drawer').classList.remove('open');openId=null;document.querySelectorAll('.modal').forEach(m=>m.classList.remove('open'))}});
+['q','fCli','fNav','fPrev'].forEach(id=>$(id).addEventListener('input',vPre));
+$('fProc').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const old=editId?procs.find(p=>p.id===editId):null;
+ const eta=d.etaAtual?new Date(d.etaAtual).getTime():null;const o={...d,id:old?.id||norm(d.codigo),codigo:d.codigo.toUpperCase(),navio:(d.navio||'').toUpperCase(),etaAtual:eta};
+ if(eta&&!old?.etaInicial)o.etaInicial=eta;if(eta&&(!old||old.etaAtual!==eta)){o.etaFonte='manual';o.etaHistorico=[...(old?.etaHistorico||[]),...(old?.etaAtual?[{de:old.etaAtual,para:eta,fonte:'manual ('+(user?.email||'demonstração')+')',em:Date.now()}]:[])]}
+ await setProc([o]);await logUser(old?'editou o processo':'cadastrou o processo',o.codigo,'');$('mProc').classList.remove('open');toast('Processo salvo')};
+
+/* ---------------- partida ---------------- */
+const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+async function startLive(cfg){
+ const B='https://www.gstatic.com/firebasejs/10.12.2/';
+ await load(B+'firebase-app-compat.js');await Promise.all([load(B+'firebase-auth-compat.js'),load(B+'firebase-firestore-compat.js')]);
+ firebase.initializeApp(cfg);db=firebase.firestore();const auth=firebase.auth();MODE='live';
+ procs=[];alertas=[];hist=[];robos=[];$('btnSair').hidden=false;$('btnSair').onclick=()=>auth.signOut();
+ $('fLogin').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);$('loginErr').textContent='';auth.signInWithEmailAndPassword(f.get('email'),f.get('senha')).catch(()=>$('loginErr').textContent='E-mail ou senha inválidos.')};
+ let un=[];
+ auth.onAuthStateChanged(u=>{un.forEach(f=>f());un=[];user=u;$('login').style.display=u?'none':'grid';if(!u)return;
+  const snap=(q,fn)=>un.push(q.onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));render()}));
+  snap(db.collection('ra_processos'),r=>procs=r);
+  snap(db.collection('ra_alertas').orderBy('criadoEm','desc').limit(400),r=>alertas=r);
+  snap(db.collection('ra_historico').orderBy('em','desc').limit(300),r=>hist=r);
+  snap(db.collection('ra_robos'),r=>robos=r);
+ });
+}
+function startDemo(){MODE='demo';demo();try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s){procs=s.procs;alertas=s.alertas;hist=s.hist}}catch(e){}render()}
+if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey&&!/COLE/.test(window.FIREBASE_CONFIG.apiKey))startLive(window.FIREBASE_CONFIG).catch(()=>{toast('Sem conexão com o Firebase — modo demonstração');startDemo()});
+else startDemo();
+setInterval(()=>{if(!document.querySelector('.modal.open')&&!document.activeElement?.matches('input,textarea,select'))render()},60000);
+}
+</script>
+</body>
+</html>
