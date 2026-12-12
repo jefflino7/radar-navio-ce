@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Semafórico ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.0.0
+// @version      1.1.0
 // @description  Com o Semafórico aberto e logado, lê Esperadas, Previsão de Entrada, Chegada na Barra e Atracadas, cruza pelo IMO com os processos do Radar e atualiza barra, atracação e previsão. Mostra quantos acessos restam no mês.
 // @author       Jefferson Lino
 // @match        http://sistema.semaforico.com.br/Semaforico/*
@@ -122,7 +122,16 @@
 
   // ---------- cadastro de navios (IMO pelo nome) ----------
   let CAD = null;
-  async function cadastro() { if (CAD) return CAD; try { CAD = await gm('GET', CADASTRO); } catch (e) { CAD = []; } return CAD; }
+  async function cadastro() {
+    if (CAD) return CAD;
+    let base = []; try { base = await gm('GET', CADASTRO) || []; } catch (e) { }
+    const m = new Map(base.map(n => [n.imo, n]));
+    try {
+      const r = await gm('GET', `${FS}/ra_cadastro_navios?pageSize=1000`, null, { Authorization: 'Bearer ' + await token() });
+      for (const d of (r && r.documents) || []) { const n = Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, fromFS(v)])); if (n.inativo) m.delete(n.imo); else if (n.imo && n.navio) m.set(n.imo, n); }
+    } catch (e) { }
+    CAD = [...m.values()]; return CAD;
+  }
   function imoPorNome(nomeNavio) {
     const k = norm(nomeNavio); if (!k || !CAD) return '';
     const ex = CAD.find(n => norm(n.navio) === k); if (ex) return ex.imo;

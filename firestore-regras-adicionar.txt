@@ -38,3 +38,7 @@
     match /ra_robos/{id} {
       allow read: if raLer();
     }
+    match /ra_cadastro_navios/{imo} {
+      allow read: if raLer();
+      allow write: if raEditar();
+    }

@@ -68,6 +68,7 @@ def alerta(tipo, titulo, processo="", navio="", detalhe="", de=None, para=None,
         "detalhe": detalhe, "de": de, "para": para, "fonte": fonte,
         "requerAprovacao": requer_aprovacao, "aprovado": None, "aplicado": False,
         "status": "novo", "gravidade": gravidade, "criadoEm": agora_ms()}
+    doc["notificado"] = telegram_ativo()
     col = db().collection(COL_ALERTAS)
     if chave:
         ref = col.document(norm(chave)[:300])
@@ -80,15 +81,21 @@ def alerta(tipo, titulo, processo="", navio="", detalhe="", de=None, para=None,
     return True
 
 
+def telegram_ativo():
+    return bool(os.environ.get("TELEGRAM_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID"))
+
+
 def telegram(texto):
-    tok, chat = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
-    if not tok or not chat:
+    tok, chats = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if not tok or not chats:
         return
-    try:
-        requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
-                      json={"chat_id": chat, "text": texto[:3900]}, timeout=20)
-    except Exception as e:
-        print("Telegram falhou:", e)
+    # aceita vários destinatários separados por vírgula (ex.: 123456,789012,-1001234567890)
+    for chat in [c.strip() for c in chats.replace(";", ",").split(",") if c.strip()]:
+        try:
+            requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
+                          json={"chat_id": chat, "text": texto[:3900]}, timeout=20)
+        except Exception as e:
+            print("Telegram falhou:", e)
 
 
 def status_robo(nome, ok, mensagem, extra=None):
@@ -132,9 +139,19 @@ def buscar_navio(nome):
     if _cad is None:
         caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dados", "navios.json")
         try:
-            _cad = json.load(open(caminho, encoding="utf-8"))
+            base = {n["imo"]: n for n in json.load(open(caminho, encoding="utf-8"))}
         except Exception:
-            _cad = []
+            base = {}
+        try:  # inclusões/alterações feitas no painel (coleção ra_cadastro_navios)
+            for d in db().collection("ra_cadastro_navios").stream():
+                n = d.to_dict()
+                if n.get("inativo"):
+                    base.pop(n.get("imo"), None)
+                elif n.get("imo") and n.get("navio"):
+                    base[n["imo"]] = n
+        except Exception as e:
+            print("Cadastro do painel não lido:", e)
+        _cad = list(base.values())
     k = norm(nome)
     if not k:
         return None, False

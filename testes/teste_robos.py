@@ -160,4 +160,18 @@ print("OK  CE diferente entre os dois sistemas virou pendência")
 r, ex = C.buscar_navio("ESPIRITO SANTOS EXPRESS")
 assert r and r["imo"] == "9793923" and not ex, r
 print("OK  cadastro de navios acha IMO mesmo com grafia diferente:", r)
+# cadastro feito no painel tem prioridade sobre a planilha
+C._cad = None
+fake.collection("ra_cadastro_navios").document("9999999").set({"imo": "9999999", "navio": "NAVIO NOVO DO PAINEL", "bandeira": "BRASIL"})
+r, ex = C.buscar_navio("NAVIO NOVO DO PAINEL")
+assert r and r["imo"] == "9999999" and ex
+print("OK  navio incluído no painel é usado pelos robôs")
+# Telegram: alerta criado por script (notificado ausente) é enviado pelo Vigia uma única vez
+enviados = []
+C.requests.post = lambda url, json=None, timeout=None: enviados.append(json["text"])
+os.environ["TELEGRAM_TOKEN"], os.environ["TELEGRAM_CHAT_ID"] = "x", "1"
+fake.collection(C.COL_ALERTAS).document("SCRIPT1").set({"tipo": "chegada", "titulo": "Navio chegou à barra (Semafórico)", "processo": "MI-26/0001", "navio": "NAVIO EXEMPLO", "detalhe": "Barra 12/12 08:10", "status": "novo", "gravidade": "ok", "criadoEm": C.agora_ms()})
+RV.executar(); RV.executar()
+assert sum("chegou à barra" in t for t in enviados) == 1, enviados
+print("OK  Telegram avisou o alerta do script uma vez:", [t.splitlines()[0] for t in enviados][:3])
 print("TODOS OS TESTES PASSARAM")

@@ -113,6 +113,21 @@ textarea{width:100%;min-height:120px;font-family:ui-monospace,monospace;font-siz
 .robos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
 .empty{padding:24px;text-align:center;color:var(--mute)}
 [hidden]{display:none!important}
+.meus{display:flex;align-items:center;gap:6px;color:#cfe0f1;font-size:14px;cursor:pointer}.meus input{min-height:auto;width:18px;height:18px}
+.kbd{font-size:11px;border:1px solid #5d7c9c;border-radius:4px;padding:0 5px;margin-left:6px;color:#b9cde2}
+#mBusca .card{width:min(680px,100%)}#bq{width:100%;font-size:18px}
+.res{list-style:none;margin:10px 0 0;padding:0}.res li{padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}.res li.sel,.res li:hover{background:#dcecfb}
+.res small{color:var(--mute)}
+.hoje-h{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}.hoje-h h2{font-size:28px;font-weight:300;margin:0}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.cal .dia{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;min-height:130px}
+.cal .dia.hj{border:2px solid var(--blue)}.cal .dia.fds{background:#f7f9fc}
+.cal .dia h4{margin:0 0 6px;font-size:13px;color:var(--mute);display:flex;justify-content:space-between}.cal .dia h4 b{color:var(--ink);font-size:16px}
+.chip{display:block;font-size:12px;padding:4px 6px;border-radius:6px;margin-bottom:4px;cursor:pointer;line-height:1.3;border-left:4px solid var(--blue);background:#eef5fc}
+.chip.atr{border-color:var(--green);background:#e7f6ec}.chip.bar{border-color:#6b4fd1;background:#f0ecfb}.chip.semce{border-color:var(--pink);background:#fdeef3}
+.cad td{padding:6px 10px}
+@media(max-width:900px){.grid3{grid-template-columns:minmax(0,1fr)}.cal{grid-template-columns:repeat(2,minmax(0,1fr))}}
 body.ro [data-aprovar],body.ro [data-descartar],body.ro [data-resolver],body.ro #btnNovo,body.ro #dEdit,body.ro #dEnc,body.ro #sSave,body.ro #btnImp,body.ro #blSave{display:none!important}
 .resumo .n{font-size:34px;font-weight:300;line-height:1}.resumo a{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;margin-top:8px}.resumo a:hover{border-color:var(--blue)}
 .link{background:none;border:0;color:var(--blue);text-decoration:underline;cursor:pointer;font:inherit;font-size:14px;padding:0;min-height:auto}
@@ -132,25 +147,31 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
     <div><h1>Radar Navio/CE Mercante</h1><small>Pré-chegada marítima · Aduana Projetos</small></div>
    </div>
    <div class="tools" style="margin:0">
+    <label class="meus" title="Mostra só os processos em que você é o analista no Sigraweb"><input type="checkbox" id="chkMeus"> Só meus processos</label>
+    <button class="b bell" id="btnBusca" aria-label="Buscar">Buscar <span class="kbd">Ctrl K</span></button>
     <span class="live"><span class="dot" id="dot"></span><span id="modo">Modo demonstração</span></span>
     <button class="b bell" id="btnBell" aria-label="Central de alertas">Alertas <b id="bellN" hidden>0</b></button>
     <button class="b bell" id="btnSair" hidden>Sair</button>
    </div>
   </div>
   <nav id="nav">
-   <a href="#painel">Painel</a><a href="#pre-registro">Pré-Registro</a><a href="#navios">Navios</a><a href="#ce">CE Mercante</a><a href="#eta">Alterações de ETA</a><a href="#pendencias">Pendências</a><a href="#historico">Histórico</a><a href="#dados">Robôs e dados</a><a href="#usuarios" id="navUsr" hidden>Usuários</a>
+   <a href="#hoje">Hoje</a><a href="#painel">Painel</a><a href="#pre-registro">Pré-Registro</a><a href="#calendario">Calendário</a><a href="#navios">Navios</a><a href="#ce">CE Mercante</a><a href="#eta">Alterações de ETA</a><a href="#pendencias">Pendências</a><a href="#historico">Histórico</a><a href="#dados">Robôs e dados</a><a href="#usuarios" id="navUsr" hidden>Usuários</a>
   </nav>
  </div>
 </header>
 
 <main class="wrap">
- <section id="v-painel"></section>
+ <section id="v-hoje"></section>
+ <section id="v-painel" hidden></section>
+ <section id="v-calendario" hidden></section>
  <section id="v-pre-registro" hidden>
   <div class="tools">
    <input id="q" type="search" placeholder="Buscar processo, importador, navio, BL, CE…" style="flex:1 1 260px" aria-label="Buscar">
    <select id="fCli" aria-label="Importador"></select>
    <select id="fNav" aria-label="Navio"></select>
+   <select id="fResp" aria-label="Responsável"></select>
    <select id="fPrev" aria-label="Previsão"><option value="">Qualquer previsão</option><option value="7">Chega em até 7 dias</option><option value="15">Até 15 dias</option><option value="30">Até 30 dias</option><option value="passou">ETA já passou</option></select>
+   <button class="b" id="btnXlsx">Exportar Excel</button>
    <button class="b p" id="btnNovo">Novo processo</button>
   </div>
   <div class="pr" id="prList"></div>
@@ -196,6 +217,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 </form></div>
 <div id="semAcesso" class="modal"><div class="card"><h2>Acesso não liberado</h2><p>Seu login funciona, mas ainda não foi liberado no Radar Navio/CE Mercante. Peça ao administrador para cadastrar o seu e-mail na tela Usuários.</p><button class="b" id="btnSair2">Sair</button></div></div>
 <div class="modal" id="mResumo"><div class="card resumo"><button class="b x" data-close>Fechar</button><h2>Precisa de atenção</h2><p class="note" id="resumoTxt"></p><div id="resumoLista"></div></div></div>
+<div class="modal" id="mBusca"><div class="card"><input id="bq" type="search" placeholder="Processo, importador, navio, IMO, BL, CE, contêiner…" autocomplete="off" aria-label="Busca global"><ul class="res" id="bRes"></ul><p class="note" style="margin-bottom:0">↑ ↓ para escolher · Enter abre · Esc fecha · atalhos: Ctrl+K ou /</p></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -213,6 +235,9 @@ const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clear
 let MODE='demo',db=null,user=null,perfil='admin',usuarios=[];
 const ADMINS=(window.RADAR_ADMINS||['internacional@aduana.org']).map(e=>e.toLowerCase());
 const podeEditar=()=>perfil==='admin'||perfil==='operacional';
+let soMeus=false;try{soMeus=localStorage.getItem('rnce-meus')==='1'}catch(e){}
+const meuEmail=()=>(user?.email||(MODE==='demo'?'operacional.santos@aduana.org':'')).toLowerCase();
+function base(){return procs.filter(p=>!p.encerrado&&(!soMeus||(p.responsavelEmail||'').toLowerCase()===meuEmail()))}
 let procs=[],alertas=[],hist=[],robos=[];
 
 /* ---------------- demonstração ---------------- */
@@ -220,11 +245,11 @@ function demo(){
  const N=NOW0;
  procs=[
   {id:'MI260001',codigo:'MI-26/0001',idSigra:'1000001',importador:'TECIDOS TÉCNICOS EXEMPLO LTDA',cnpj:'00.000.000/0001-91',refCliente:'BL0000001',bl:'BL0000001',docCarga:'BL0000001',navio:'NAVIO EXEMPLO',viagem:'643W',imo:'9000000',ceMercante:'150000000000001',ceLocalizadaEm:N-3*D,conteineres:'ABCU1234560',localEmbarque:'CNSHA - Shanghai',recinto:'Recinto exemplo – Santos',terminalPorto:'DPW',dtEmbarque:N-43*D,etaInicial:N-2*D,etaAtual:N-2*D+11*H,etaFonte:'Sigraweb',dtChegadaBrasil:N-2*D+10*H,dtMarinhaMercante:N-D+16*H,dtRegistro:N-D+17*H,etaHistorico:[{de:N-4*D,para:N-2*D+11*H,fonte:'Porto de Santos',em:N-6*D}]},
-  {id:'MI265901',codigo:'MI-26/5901',idSigra:'1840210',importador:'METALÚRGICA VALE SUL LTDA',cnpj:'11.222.333/0001-44',refCliente:'PO 4500139441',bl:'MEDUJ1234567',navio:'MSC AURORA',viagem:'NA605R',imo:'9000001',etaInicial:N+6*D,etaAtual:N+8*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-24*D,terminalPorto:'BTP',localEmbarque:'Ningbo',etaHistorico:[{de:N+6*D,para:N+8*D,fonte:'Porto de Santos',em:N-3*H}]},
-  {id:'MI265902',codigo:'MI-26/5902',idSigra:'1840233',importador:'CERÂMICA PAULISTA S.A.',cnpj:'22.333.444/0001-55',refCliente:'Pedido 52430',bl:'HLCUSHA2611001',navio:'SANTOS EXPRESS',viagem:'2648W',imo:'9000002',etaInicial:N+4*D,etaAtual:N+4*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-30*D,terminalPorto:'Santos Brasil',localEmbarque:'Shanghai'},
+  {id:'MI265901',codigo:'MI-26/5901',idSigra:'1840210',importador:'METALÚRGICA VALE SUL LTDA',cnpj:'11.222.333/0001-44',refCliente:'PO 4500139441',bl:'MEDUJ1234567',navio:'MSC AURORA',viagem:'NA605R',imo:'9000001',etaInicial:N+6*D,etaAtual:N+8*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-24*D,responsavelNome:'Operacional Santos',responsavelEmail:'operacional.santos@aduana.org',terminalPorto:'BTP',localEmbarque:'Ningbo',etaHistorico:[{de:N+6*D,para:N+8*D,fonte:'Porto de Santos',em:N-3*H}]},
+  {id:'MI265902',codigo:'MI-26/5902',idSigra:'1840233',importador:'CERÂMICA PAULISTA S.A.',cnpj:'22.333.444/0001-55',refCliente:'Pedido 52430',bl:'HLCUSHA2611001',navio:'SANTOS EXPRESS',viagem:'2648W',imo:'9000002',etaInicial:N+4*D,etaAtual:N+4*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-30*D,terminalPorto:'Santos Brasil',localEmbarque:'Shanghai',responsavelNome:'Operacional Santos',responsavelEmail:'operacional.santos@aduana.org'},
   {id:'MI265903',codigo:'MI-26/5903',idSigra:'1840301',importador:'QUÍMICA LITORAL LTDA',cnpj:'33.444.555/0001-66',refCliente:'IMP 029/2026',bl:'ONEYHAMF77210',navio:'ATLANTIC IPÊ',viagem:'051S',imo:'9000003',ceMercante:'152605300011223',ceLocalizadaEm:N-D,etaInicial:N+2*D,etaAtual:N+1.5*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-20*D,terminalPorto:'Ecoporto',localEmbarque:'Hamburgo',semaforico:{previsaoEntrada:N+1.5*D+18*H,previsaoConfirmada:true,armazem:'ECOPORTO',lidoEm:N-20*6e4}},
   {id:'MI265904',codigo:'MI-26/5904',idSigra:'',importador:'TÊXTIL RIBEIRA LTDA',cnpj:'44.555.666/0001-77',refCliente:'CCL/EXP/103/26',bl:'',navio:'',viagem:'',etaInicial:null,etaAtual:null,dtEmbarque:null},
-  {id:'MI265905',codigo:'MI-26/5905',idSigra:'1840377',importador:'AUTOMAÇÃO BRASIL IND.',cnpj:'55.666.777/0001-88',refCliente:'Order#135885',bl:'COSU6402215870',navio:'ORIENT BAHIA',viagem:'036W',imo:'9000004',etaInicial:N+16*D,etaAtual:N+16*D,etaFonte:'Sigraweb',dtEmbarque:N-14*D,localEmbarque:'Xangai'},
+  {id:'MI265905',codigo:'MI-26/5905',idSigra:'1840377',importador:'AUTOMAÇÃO BRASIL IND.',cnpj:'55.666.777/0001-88',refCliente:'Order#135885',bl:'COSU6402215870',navio:'ORIENT BAHIA',viagem:'036W',imo:'9000004',etaInicial:N+16*D,etaAtual:N+16*D,etaFonte:'Sigraweb',dtEmbarque:N-14*D,localEmbarque:'Xangai',responsavelNome:'Adriana',responsavelEmail:'adriana@aduana.org'},
   {id:'MI265906',codigo:'MI-26/5906',idSigra:'1840390',importador:'METALÚRGICA VALE SUL LTDA',cnpj:'11.222.333/0001-44',refCliente:'PO 4500139217',bl:'MEDUJ1234590',navio:'MSC AURORA',viagem:'NA605R',imo:'9000001',etaInicial:N+6*D,etaAtual:N+8*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-24*D,terminalPorto:'BTP',localEmbarque:'Ningbo'}
  ];
  alertas=[
@@ -252,8 +277,9 @@ function demo(){
 }
 
 /* ---------------- cadastro de navios (dados/navios.json) ---------------- */
-let CAD=[],CADIDX=new Map();
-fetch('dados/navios.json').then(r=>r.ok?r.json():[]).then(l=>{CAD=l;CADIDX=new Map(l.map(n=>[norm(n.navio),n]));render()}).catch(()=>{});
+let CAD=[],CADIDX=new Map(),CADJSON=[],CADFS=[];
+function montaCad(){const m=new Map(CADJSON.map(n=>[n.imo,{...n,origem:'planilha'}]));for(const n of CADFS){if(n.inativo)m.delete(n.imo);else m.set(n.imo,{...n,origem:'painel'})}CAD=[...m.values()];CADIDX=new Map(CAD.map(n=>[norm(n.navio),n]));cadCache.clear()}
+fetch('dados/navios.json').then(r=>r.ok?r.json():[]).then(l=>{CADJSON=l;montaCad();render()}).catch(()=>{});
 function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]}
 const cadCache=new Map();
 function cadNav(nome){const k=norm(nome);if(!k||!CAD.length)return null;if(cadCache.has(k))return cadCache.get(k);let r=CADIDX.get(k)||null;if(r)r={...r,exato:true};else{const c=CAD.filter(n=>lev(norm(n.navio),k)<=2);r=c.length===1?{...c[0],exato:false}:null}cadCache.set(k,r);return r}
@@ -276,7 +302,7 @@ const procBy=cod=>procs.find(p=>p.codigo===cod);
 
 /* ---------------- views ---------------- */
 function vPainel(){
- const now=Date.now(),ativos=procs.filter(p=>!p.encerrado);
+ const now=Date.now(),ativos=base();
  const semCE=ativos.filter(p=>!p.ceMercante).length;
  const etaP=alertas.filter(etaPendente).length;
  const prox=ativos.filter(p=>p.etaAtual&&p.etaAtual>now&&p.etaAtual-now<=7*D&&!p.dtChegadaBrasil);
@@ -322,7 +348,7 @@ function cardProc(p){
  const imo=p.imo||(cadNav(p.navio)||{}).imo||'';
  return`<div class="lr" data-p="${esc(p.id)}" title="${esc(ETAPAS.map((x,i)=>(e.f[i]?'✓ ':'○ ')+x).join('\n'))}">
   <div class="c1"><div class="cod">${esc(p.codigo)}</div><div class="sm">${esc(p.refCliente||'')}</div></div>
-  <div class="c2"><div class="tx">${esc(p.importador)}</div>${warn?`<div class="w">⚠ ${esc(warn)}</div>`:''}</div>
+  <div class="c2"><div class="tx">${esc(p.importador)}</div>${p.responsavelNome&&!warn?`<div class="sm">Resp.: ${esc(p.responsavelNome)}</div>`:''}${warn?`<div class="w">⚠ ${esc(warn)}</div>`:''}</div>
   <div class="c3"><div class="tx"><b>${esc(p.navio||'—')}</b>${p.viagem?' · '+esc(p.viagem):''}</div><div class="sm">${imo?'IMO '+esc(imo):'sem IMO'}${p.terminalPorto?' · '+esc(p.terminalPorto):''}</div></div>
   <div class="c4 mono"><div class="tx">${esc(p.ceMercante||'—')}</div><div class="sm">CE Mercante</div></div>
   <div class="c5"><div class="tx" style="color:${mud?'var(--orange)':'inherit'}"><b>${fD(p.etaAtual)}</b>${mud?` <span class="sm">(era ${fD(p.etaInicial)})</span>`:''}</div><div class="sm">${p.atracacao?'atracou '+fD(p.atracacao):p.chegadaBarra?'na barra '+fDH(p.chegadaBarra):p.etaAtual&&!p.dtChegadaBrasil?rel(p.etaAtual):p.dtChegadaBrasil?'chegou '+fD(p.dtChegadaBrasil):''}</div></div>
@@ -330,6 +356,7 @@ function cardProc(p){
   <div class="c7" style="text-align:right"><span class="pill ${e.st[1]}">${e.st[0]}</span></div>
  </div>`;
 }
+let ultimasLinhas=[];
 const HEAD_PR='<div class="lr hd"><div class="c1">Processo</div><div class="c2">Importador</div><div class="c3">Navio / IMO</div><div class="c4">CE Mercante</div><div class="c5">ETA atual</div><div class="c6">Etapas</div><div class="c7" style="text-align:right">Situação</div></div>';
 function vPre(){
  const q=norm($('q').value),fc=$('fCli'),fn=$('fNav'),fp=$('fPrev').value,now=Date.now();
@@ -337,17 +364,20 @@ function vPre(){
  const cv=fc.value,nv=fn.value;
  fc.innerHTML='<option value="">Todos os importadores</option>'+cli.map(c=>`<option>${esc(c)}</option>`).join('');fc.value=cli.includes(cv)?cv:'';
  fn.innerHTML='<option value="">Todos os navios</option>'+nav.map(c=>`<option>${esc(c)}</option>`).join('');fn.value=nav.includes(nv)?nv:'';
- const rows=procs.filter(p=>!p.encerrado).filter(p=>{
+ const fr=$('fResp'),rv=fr.value,resps=[...new Set(procs.map(p=>p.responsavelNome).filter(Boolean))].sort();
+ fr.innerHTML='<option value="">Todos os responsáveis</option>'+resps.map(c=>`<option>${esc(c)}</option>`).join('');fr.value=resps.includes(rv)?rv:'';
+ const rows=base().filter(p=>{
+  if(fr.value&&p.responsavelNome!==fr.value)return false;
   if(fc.value&&p.importador!==fc.value)return false;if(fn.value&&p.navio!==fn.value)return false;
   if(fp==='passou'&&!(p.etaAtual&&p.etaAtual<now&&!p.dtChegadaBrasil))return false;
   if(fp&&fp!=='passou'&&!(p.etaAtual&&p.etaAtual>=now-D&&p.etaAtual-now<=+fp*D))return false;
   return!q||norm([p.codigo,p.importador,p.navio,p.bl,p.ceMercante,p.refCliente,p.conteineres].join(' ')).includes(q)})
   .sort((a,b)=>(a.dtRegistro?1:0)-(b.dtRegistro?1:0)||(a.etaAtual||9e15)-(b.etaAtual||9e15));
- $('prList').innerHTML=rows.length?HEAD_PR+rows.map(cardProc).join(''):'<p class="empty">Nenhum processo com esses filtros.</p>';
+ ultimasLinhas=rows;$('prList').innerHTML=rows.length?HEAD_PR+rows.map(cardProc).join(''):'<p class="empty">Nenhum processo com esses filtros.</p>';
 }
 function vNavios(){
  const now=Date.now(),m=new Map();
- procs.filter(p=>p.navio&&!p.encerrado).forEach(p=>{const k=norm(p.navio)+'|'+norm(p.viagem);if(!m.has(k))m.set(k,{sem:p.semaforico||null,barra:p.chegadaBarra,atr:p.atracacao,navio:p.navio,viagem:p.viagem,imo:p.imo,eta:p.etaAtual,fonte:p.etaFonte,terminal:p.terminalPorto||'',leitura:p.portoUltimaLeitura,chegou:p.dtChegadaBrasil||p.atracacao,procs:[]});const v=m.get(k);v.procs.push(p);if(p.imo)v.imo=p.imo});
+ base().filter(p=>p.navio).forEach(p=>{const k=norm(p.navio)+'|'+norm(p.viagem);if(!m.has(k))m.set(k,{sem:p.semaforico||null,barra:p.chegadaBarra,atr:p.atracacao,navio:p.navio,viagem:p.viagem,imo:p.imo,eta:p.etaAtual,fonte:p.etaFonte,terminal:p.terminalPorto||'',leitura:p.portoUltimaLeitura,chegou:p.dtChegadaBrasil||p.atracacao,procs:[]});const v=m.get(k);v.procs.push(p);if(p.imo)v.imo=p.imo});
  for(const v of m.values())if(!v.imo){const c=cadNav(v.navio);if(c){v.imo=c.imo;v.imoCad=c}}
  const vs=[...m.values()].sort((a,b)=>(a.chegou?1:0)-(b.chegou?1:0)||(a.eta||9e15)-(b.eta||9e15));
  const lk=v=>v.imo?`<a href="https://www.vesselfinder.com/pt/vessels/details/${encodeURIComponent(v.imo)}" target="_blank" rel="noopener">VesselFinder</a> · <a href="https://www.marinetraffic.com/en/ais/details/ships/imo:${encodeURIComponent(v.imo)}" target="_blank" rel="noopener">MarineTraffic</a>`:`<a href="https://www.vesselfinder.com/pt/vessels?name=${encodeURIComponent(v.navio)}" target="_blank" rel="noopener">VesselFinder</a>`;
@@ -367,7 +397,7 @@ function semTxt(v){
  return out.join('<br>');
 }
 function vCE(){
- const now=Date.now(),ps=procs.filter(p=>!p.encerrado).sort((a,b)=>(a.ceMercante?1:0)-(b.ceMercante?1:0)||(a.etaAtual||9e15)-(b.etaAtual||9e15));
+ const now=Date.now(),ps=base().sort((a,b)=>(a.ceMercante?1:0)-(b.ceMercante?1:0)||(a.etaAtual||9e15)-(b.etaAtual||9e15));
  $('v-ce').innerHTML=`<div class="card"><h2>Radar CE Mercante</h2><p class="note">Os robôs leem a CE preenchida no Sigraweb e cobram as que faltam quando a chegada se aproxima (10 dias; prioridade alta com 5 dias). A CE vai e volta sozinha: se for preenchida no Sigraweb, o script/robô traz para cá; se for digitada aqui (Editar processo), o robô grava no Sigraweb. Quando os dois têm números diferentes, vira pendência.</p>
  <div class="scroll"><table class="stack"><thead><tr><th>Processo</th><th>Importador / CNPJ</th><th>BL / Doc. carga</th><th>Chegada</th><th>CE Mercante</th><th></th></tr></thead><tbody>
  ${ps.map(p=>{const dias=p.etaAtual?Math.round((p.etaAtual-now)/D):null;const pr=p.ceMercante?(p.cePendenteSigraweb?'<span class="pill p-orange">Falta no Sigraweb</span>':'<span class="pill p-green">Localizada</span>'):dias==null?'<span class="pill p-gray">Sem previsão</span>':dias<=5?'<span class="pill p-pink">Prioridade alta</span>':dias<=10?'<span class="pill p-orange">Consultar</span>':'<span class="pill p-gray">Aguardar</span>';
@@ -396,7 +426,7 @@ function vHist(){
 }
 function robosBox(){const el=$('robosBox');if(el)el.innerHTML=todosRobos().map(r=>`<div class="box" style="margin:0"><h3>${esc(r.nome)}</h3><p class="c" style="margin:0 0 6px">${esc(r.mensagem)}</p><span class="pill ${r.ok&&(r.script||Date.now()-r.ultimaExecucao<3*H)?'p-green':'p-pink'}">${r.ok?'ok':'falhou'} · ${rel(r.ultimaExecucao)}</span></div>`).join('')||'<p class="note">Ainda não rodaram.</p>'}
 function vDados(){
- if($('robosBox')){robosBox();return}
+ if($('robosBox')){robosBox();cadLista();return}
  $('v-dados').innerHTML=`<div class="card"><h2>Robôs</h2><div class="robos" id="robosBox"></div>
  <p class="note">Rodam sozinhos no GitHub Actions a cada 30 minutos, das 6h às 23h. Não usam o computador de ninguém nem créditos do Claude.</p></div>
  <div class="grid2">
@@ -405,8 +435,18 @@ function vDados(){
    <div class="tools" style="margin-top:10px"><button class="b p" id="btnImp">Importar</button><span class="note" id="impRes"></span></div></div>
   <div class="card"><h2>Ler BL (PDF)</h2><p class="note">Escolha o PDF do conhecimento de embarque. O leitor tenta achar navio, viagem, número do BL, portos, contêineres e CNPJ. Funciona com PDF de texto; PDF escaneado (imagem) precisa ser digitado.</p>
    <input type="file" id="fileBl" accept="application/pdf" style="width:100%"><div id="blRes"></div></div>
- </div>`;
- robosBox();
+ </div>
+ <div class="card"><h2>Cadastro de navios <span class="note" id="cadN"></span></h2>
+  <p class="note">Usado para achar o IMO pelo nome do navio (aceita até 2 letras de diferença). Base: planilha Lista_de_Navios. O que for incluído ou alterado aqui vale para o painel, os robôs e os scripts.</p>
+  <div class="grid2"><div>
+   <input id="cadQ" type="search" placeholder="Buscar por nome, IMO ou bandeira" style="width:100%;margin-bottom:8px">
+   <div class="scroll"><table class="cad"><thead><tr><th>IMO</th><th>Navio</th><th>Bandeira</th><th>Origem</th><th></th></tr></thead><tbody id="cadRows"></tbody></table></div>
+  </div><div>
+   <form class="form" id="fCad" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><label>IMO (7 dígitos)<input name="imo" required pattern="\\d{7}" inputmode="numeric"></label><label>Bandeira<input name="bandeira"></label><label style="grid-column:1/-1">Nome do navio<input name="navio" required></label><button class="b p" style="grid-column:1/-1">Salvar navio</button></form>
+   <h3 style="margin-top:16px">Importar planilha de navios</h3><p class="note">Excel ou CSV com as colunas IMO, Navio e Bandeira. Navios com o mesmo IMO são atualizados.</p>
+   <input type="file" id="fileCad" accept=".xlsx,.xls,.csv" style="width:100%"><p class="note" id="cadRes"></p>
+  </div></div></div>`;
+ robosBox();cadLista();
 }
 
 /* ---------------- detalhe ---------------- */
@@ -448,6 +488,7 @@ async function setUsuario(id,d){
  else{const i=usuarios.findIndex(u=>u.id===id);i>=0?usuarios[i]={...usuarios[i],...d}:usuarios.push({id,...d});render()}
 }
 document.addEventListener('submit',async e=>{
+ if(e.target.id==='fCad'){e.preventDefault();if(!podeEditar()){toast('Seu perfil é só de consulta');return}const f=new FormData(e.target);const n={imo:f.get('imo'),navio:f.get('navio'),bandeira:f.get('bandeira')};if(await salvarCad([n])){await logUser('salvou navio no cadastro','',n.imo+' '+n.navio.toUpperCase());e.target.reset();toast('Navio salvo')}else toast('IMO precisa ter 7 dígitos');return}
  if(e.target.id!=='fUsr')return;e.preventDefault();
  const f=new FormData(e.target),email=f.get('email').trim().toLowerCase(),senha=f.get('senha').trim(),res=$('usrRes');res.textContent='Cadastrando…';
  try{
@@ -544,8 +585,88 @@ function central(){
  $('drawer').classList.add('open');openId=null;
 }
 
+/* ---------------- busca global (Ctrl+K ou /) ---------------- */
+let bSel=0,bLista=[];
+function abrirBusca(){$('mBusca').classList.add('open');$('bq').value='';buscar();setTimeout(()=>$('bq').focus(),30)}
+function buscar(){
+ const q=norm($('bq').value);
+ bLista=!q?[]:procs.map(p=>{const campos=[p.codigo,p.importador,p.navio,p.imo,p.bl,p.docCarga,p.ceMercante,p.conteineres,p.refCliente,p.responsavelNome].map(norm);const i=campos.findIndex(c=>c&&c.includes(q));return i<0?null:{p,onde:['processo','importador','navio','IMO','BL','doc. carga','CE','contêiner','ref. cliente','responsável'][i],pri:campos[i].startsWith(q)?0:1}}).filter(Boolean).sort((a,b)=>a.pri-b.pri).slice(0,12);
+ bSel=0;$('bRes').innerHTML=bLista.map((r,i)=>`<li class="${i===0?'sel':''}" data-bi="${i}"><span><b>${esc(r.p.codigo)}</b> · ${esc(r.p.navio||'—')}<br><small>${esc(r.p.importador)}</small></span><small>achado em ${r.onde}</small></li>`).join('')||(q?'<li><small>Nada encontrado.</small></li>':'');
+}
+$('bq').addEventListener('input',buscar);
+$('bq').addEventListener('keydown',e=>{
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();bSel=Math.max(0,Math.min(bLista.length-1,bSel+(e.key==='ArrowDown'?1:-1)));[...$('bRes').children].forEach((li,i)=>li.classList.toggle('sel',i===bSel))}
+ if(e.key==='Enter'&&bLista[bSel]){$('mBusca').classList.remove('open');openProc(bLista[bSel].p.id)}
+});
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();abrirBusca();return}
+ if(e.key==='/'&&!e.target.matches('input,textarea,select')){e.preventDefault();abrirBusca()}
+});
+
+/* ---------------- exportar Excel ---------------- */
+async function exportarXlsx(){
+ if(!window.XLSX){try{await load('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js')}catch(e){toast('Não consegui carregar o gerador de Excel');return}}
+ const rows=(ultimasLinhas.length?ultimasLinhas:base()).map(p=>{const e=etapa(p);return{'Processo':p.codigo,'ID Sigra':String(p.idSigra||''),'Importador':p.importador,'CNPJ':p.cnpj||'','Ref. cliente':p.refCliente||'','Responsável':p.responsavelNome||'','Navio':p.navio||'','Viagem':p.viagem||'','IMO':String(p.imo||''),'BL / Doc. carga':p.bl||p.docCarga||'','CE Mercante':String(p.ceMercante||''),'Contêineres':p.conteineres||'','ETA inicial':p.etaInicial?new Date(p.etaInicial):'','ETA atual':p.etaAtual?new Date(p.etaAtual):'','Fonte do ETA':p.etaFonte||'','Chegada à barra':p.chegadaBarra?new Date(p.chegadaBarra):'','Atracação':p.atracacao?new Date(p.atracacao):'','Chegada no Brasil':p.dtChegadaBrasil?new Date(p.dtChegadaBrasil):'','Marinha Mercante':p.dtMarinhaMercante?new Date(p.dtMarinhaMercante):'','Presença de carga':p.dtPresencaCarga?new Date(p.dtPresencaCarga):'','Registro DUIMP':p.dtRegistro?new Date(p.dtRegistro):'','Situação':e.st[0],'Etapas':e.done+'/6'}});
+ const ws=XLSX.utils.json_to_sheet(rows,{cellDates:true,dateNF:'dd/mm/yyyy hh:mm'});ws['!cols']=Object.keys(rows[0]||{}).map(k=>({wch:Math.max(12,k.length+2)}));
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Pré-Registro');
+ XLSX.writeFile(wb,`radar-navio-ce_${new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')}.xlsx`);
+ await logUser('exportou Excel','',rows.length+' processos');
+}
+
 /* ---------------- render / navegação ---------------- */
+const DIAS=['dom','seg','ter','qua','qui','sex','sáb'];
+const ini=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
+const chegou=p=>p.dtChegadaBrasil||p.atracacao;
+function vHoje(){
+ const now=Date.now(),h0=ini(now),h1=h0+D,h2=h1+D,ps=base();
+ const hoje=ps.filter(p=>!chegou(p)&&p.etaAtual>=h0&&p.etaAtual<h1).sort((a,b)=>a.etaAtual-b.etaAtual);
+ const amanha=ps.filter(p=>!chegou(p)&&p.etaAtual>=h1&&p.etaAtual<h2).sort((a,b)=>a.etaAtual-b.etaAtual);
+ const atras=ps.filter(p=>!chegou(p)&&p.etaAtual&&p.etaAtual<h0);
+ const ev=ps.filter(p=>(p.chegadaBarra&&p.chegadaBarra>now-D)||(p.atracacao&&p.atracacao>now-D)||(p.dtChegadaBrasil&&p.dtChegadaBrasil>now-D));
+ const cods=new Set(ps.map(p=>p.codigo));
+ const acao=alertas.filter(a=>cods.has(a.processo)&&a.status!=='resolvido'&&(etaPendente(a)||(a.tipo==='ce'&&a.gravidade==='erro')||(ehPendencia(a)&&a.gravidade==='erro'))).sort((a,b)=>b.criadoEm-a.criadoEm);
+ const li=p=>`<li data-p="${esc(p.id)}" style="cursor:pointer"><span class="ico p-blue">${new Date(p.etaAtual||chegou(p)).getHours().toString().padStart(2,'0')}h</span><div><b>${esc(p.codigo)}</b> · ${esc(p.navio||'—')}<div class="c">${esc(p.importador)}${p.responsavelNome?' · '+esc(p.responsavelNome):''}</div></div><span class="note">${p.ceMercante?'CE ok':'<b style="color:var(--pink)">sem CE</b>'}</span></li>`;
+ const lst=(t,a,vazio)=>`<div class="card"><h2>${t} <span class="note">(${a.length})</span></h2>${a.length?`<ul class="list">${a.map(li).join('')}</ul>`:`<p class="empty">${vazio}</p>`}</div>`;
+ const d=new Date(now);
+ $('v-hoje').innerHTML=`<div class="hoje-h"><div><h2>${DIAS[d.getDay()]}, ${d.toLocaleDateString('pt-BR',{day:'2-digit',month:'long'})}</h2><p class="note" style="margin:4px 0 0">${soMeus?'Só os seus processos':'Todos os processos'} · o que acontece hoje e o que precisa de você</p></div></div>
+ <div class="kpis">
+  <a class="kpi" href="#hoje"><b>${hoje.length}</b><span>Chegam hoje</span></a>
+  <a class="kpi" href="#calendario"><b>${amanha.length}</b><span>Chegam amanhã</span></a>
+  <a class="kpi" href="#navios"><b>${ev.length}</b><span>Barra / atracação / chegada (24 h)</span></a>
+  <a class="kpi ${acao.length?'warn':''}" href="#pendencias"><b>${acao.length}</b><span>Precisam de você</span></a>
+  <a class="kpi ${atras.length?'err':''}" href="#pre-registro"><b>${atras.length}</b><span>ETA vencido sem chegada</span></a>
+ </div>
+ <div class="grid3">
+  ${lst('Chegam hoje',hoje,'Nenhuma chegada prevista para hoje.')}
+  ${lst('Chegam amanhã',amanha,'Nenhuma chegada prevista para amanhã.')}
+  <div class="card"><h2>Precisa de você <span class="note">(${acao.length})</span></h2>${acao.length?`<ul class="list">${acao.slice(0,10).map(liAlerta).join('')}</ul>`:'<p class="empty">Nada urgente.</p>'}</div>
+ </div>
+ <div class="card"><h2>Últimas 24 h</h2>${ev.length?`<ul class="list">${ev.map(p=>`<li data-p="${esc(p.id)}" style="cursor:pointer"><span class="ico p-green">⚓</span><div><b>${esc(p.codigo)}</b> · ${esc(p.navio)}<div class="c">${p.atracacao>now-D?'Atracou '+fDH(p.atracacao):p.chegadaBarra>now-D?'Chegou à barra '+fDH(p.chegadaBarra):'Chegada no Brasil '+fDH(p.dtChegadaBrasil)}</div></div><span></span></li>`).join('')}</ul>`:'<p class="empty">Nenhum navio dos processos chegou nas últimas 24 h.</p>'}</div>`;
+}
+function vCalendario(){
+ const h0=ini(Date.now()),ps=base().filter(p=>p.etaAtual||chegou(p));
+ const atrasados=ps.filter(p=>!chegou(p)&&p.etaAtual<h0);
+ const chip=p=>{const c=p.atracacao?'atr':p.chegadaBarra?'bar':!p.ceMercante?'semce':'';return`<span class="chip ${c}" data-p="${esc(p.id)}" title="${esc(p.importador)}"><b>${esc(p.navio||'—')}</b><br>${esc(p.codigo)}${!p.ceMercante?' · sem CE':''}</span>`};
+ let dias='';
+ for(let i=0;i<14;i++){const t=h0+i*D,dt=new Date(t),dd=ps.filter(p=>{const x=p.atracacao||p.etaAtual;return x>=t&&x<t+D}).sort((a,b)=>(a.navio||'').localeCompare(b.navio||''));
+  dias+=`<div class="dia ${i===0?'hj':''} ${dt.getDay()%6===0?'fds':''}"><h4><span>${DIAS[dt.getDay()]}</span><b>${dt.getDate()}/${dt.getMonth()+1}</b></h4>${dd.map(chip).join('')||'<span class="note">—</span>'}</div>`}
+ $('v-calendario').innerHTML=`<div class="card"><h2>Chegadas nos próximos 14 dias</h2><p class="note">Pela previsão atual (ou atracação). Cores: <span class="chip" style="display:inline">previsto</span> <span class="chip semce" style="display:inline">sem CE</span> <span class="chip bar" style="display:inline">na barra</span> <span class="chip atr" style="display:inline">atracado</span></p>
+ ${atrasados.length?`<div class="box"><h3>ETA vencido, sem chegada registrada (${atrasados.length})</h3>${atrasados.map(chip).join('')}</div>`:''}
+ <div class="cal">${dias}</div></div>`;
+}
 const PERFIS={admin:'Administrador',operacional:'Operacional',consulta:'Consulta'};
+function cadLista(){
+ const el=$('cadRows');if(!el)return;const q=norm($('cadQ').value);
+ const l=(q?CAD.filter(n=>norm(n.navio+' '+n.imo+' '+(n.bandeira||'')).includes(q)):CAD.filter(n=>n.origem==='painel').concat(CAD.filter(n=>n.origem!=='painel'))).slice(0,40);
+ $('cadN').textContent='('+CAD.length+' navios)';
+ el.innerHTML=l.map(n=>`<tr><td class="mono">${esc(n.imo)}</td><td>${esc(n.navio)}</td><td>${esc(n.bandeira||'')}</td><td class="note">${n.origem}</td><td style="white-space:nowrap"><button class="b s" data-cadedit="${esc(n.imo)}">Editar</button> <button class="b s" data-caddel="${esc(n.imo)}">Remover</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Nenhum navio.</td></tr>';
+}
+async function salvarCad(lista){
+ lista=lista.map(n=>({imo:String(n.imo).replace(/\D/g,''),navio:String(n.navio||'').trim().toUpperCase(),bandeira:String(n.bandeira||'').trim().toUpperCase(),inativo:!!n.inativo})).filter(n=>n.imo.length===7&&(n.navio||n.inativo));
+ if(MODE==='live'){for(let i=0;i<lista.length;i+=400){const b=db.batch();lista.slice(i,i+400).forEach(n=>b.set(db.collection('ra_cadastro_navios').doc(n.imo),{...n,atualizadoPor:user?.email||'',atualizadoEm:Date.now()}));await b.commit()}}
+ else{for(const n of lista){const i=CADFS.findIndex(x=>x.imo===n.imo);i>=0?CADFS[i]=n:CADFS.push(n)}montaCad();render()}
+ return lista.length;
+}
 function vUsuarios(){
  if(perfil!=='admin'){$('v-usuarios').innerHTML='<p class="empty card">Somente o administrador vê esta tela.</p>';return}
  const lst=[...usuarios].sort((a,b)=>(a.nome||a.id).localeCompare(b.nome||b.id));
@@ -570,9 +691,10 @@ function resumo(force){
  $('resumoLista').innerHTML=[[etaP,'Alterações de ETA para aprovar','#eta','var(--orange)'],[ceA,'CE Mercante em prioridade alta (≤ 5 dias)','#ce','var(--pink)'],[pend,'Pendências abertas','#pendencias','var(--pink)'],[cheg,'Navios chegando em até 48 h','#navios','var(--blue)']].filter(x=>x[0]).map(([n,t,h,c])=>`<a href="${h}" data-fecha-resumo><span class="n" style="color:${c}">${n}</span><span>${t}</span></a>`).join('')||'<p>Nada pendente agora.</p>';
  $('mResumo').classList.add('open');
 }
-const VIEWS={usuarios:vUsuarios,painel:vPainel,'pre-registro':vPre,navios:vNavios,ce:vCE,eta:vETA,pendencias:vPend,historico:vHist,dados:vDados};
-function view(){const v=(location.hash||'#painel').slice(1);return VIEWS[v]?v:'painel'}
+const VIEWS={hoje:vHoje,calendario:vCalendario,usuarios:vUsuarios,painel:vPainel,'pre-registro':vPre,navios:vNavios,ce:vCE,eta:vETA,pendencias:vPend,historico:vHist,dados:vDados};
+function view(){const v=(location.hash||'#hoje').slice(1);return VIEWS[v]?v:'hoje'}
 function render(){
+ $('chkMeus').checked=soMeus;
  document.body.classList.toggle('ro',!podeEditar());$('navUsr').hidden=perfil!=='admin';
  const v=view();
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='v-'+v);
@@ -606,6 +728,11 @@ document.addEventListener('click',async e=>{
  if(t.id==='dEnc'){if(!t.dataset.ok){t.dataset.ok=1;t.textContent='Confirmar encerramento';return}const p=procs.find(x=>x.id===openId);await setProc([{id:p.id,encerrado:true}]);await logUser('encerrou o monitoramento',p.codigo,'');$('drawer').classList.remove('open');toast('Processo encerrado');return}
  if(t.id==='sSave'){const p=procs.find(x=>x.id===openId);const b=$('sBarra').value?new Date($('sBarra').value).getTime():null,a=$('sAtr').value?new Date($('sAtr').value).getTime():null;await setProc([{id:p.id,chegadaBarra:b,atracacao:a}]);await logUser('registrou horários do Semafórico',p.codigo,`barra ${fDH(b)} · atracação ${fDH(a)}`);toast('Horários salvos');return}
  if(t.id==='btnImp'){importar();return}
+ if(t.id==='btnBusca'||t.closest('#btnBusca')){abrirBusca();return}
+ if(t.closest('[data-bi]')){const r=bLista[+t.closest('[data-bi]').dataset.bi];$('mBusca').classList.remove('open');if(r)openProc(r.p.id);return}
+ if(t.id==='btnXlsx'){exportarXlsx();return}
+ if(t.dataset.cadedit){const n=CAD.find(x=>x.imo===t.dataset.cadedit);const f=$('fCad');f.imo.value=n.imo;f.navio.value=n.navio;f.bandeira.value=n.bandeira||'';f.navio.focus();return}
+ if(t.dataset.caddel){if(!podeEditar())return;if(!t.dataset.ok){t.dataset.ok=1;t.textContent='Confirmar';return}const n=CAD.find(x=>x.imo===t.dataset.caddel);await salvarCad([{...n,inativo:true}]);await logUser('removeu navio do cadastro','',n.imo+' '+n.navio);toast('Navio removido do cadastro');return}
  if(t.closest('[data-fecha-resumo]')){$('mResumo').classList.remove('open');return}
  if(t.id==='btnEsqueci'){const em=$('fLogin').email.value.trim();if(!em){$('loginErr').textContent='Digite seu e-mail acima e clique de novo.';return}if(MODE==='live')firebase.auth().sendPasswordResetEmail(em).then(()=>$('loginErr').textContent='Enviamos um e-mail para trocar a senha.').catch(()=>$('loginErr').textContent='Não consegui enviar. Confira o e-mail.');return}
  if(t.id==='btnSair2'){if(MODE==='live')firebase.auth().signOut();$('semAcesso').classList.remove('open');return}
@@ -617,12 +744,19 @@ document.addEventListener('click',async e=>{
  const pc=t.closest('[data-p]');if(pc&&!t.closest('button')&&!t.closest('a')){openProc(pc.dataset.p);return}
 });
 document.addEventListener('change',async e=>{
+ if(e.target.id==='chkMeus'){soMeus=e.target.checked;try{localStorage.setItem('rnce-meus',soMeus?'1':'0')}catch(x){}render();return}
  if(e.target.dataset.uperfil&&perfil==='admin'){await setUsuario(e.target.dataset.uperfil,{perfil:e.target.value});await logUser('alterou perfil','',e.target.dataset.uperfil+' → '+PERFIS[e.target.value]);toast('Perfil alterado');return}
  if(e.target.id==='fileCsv'){const f=e.target.files[0];if(f)f.arrayBuffer().then(b=>{let t=new TextDecoder('utf-8').decode(b);if(t.includes('�'))t=new TextDecoder('windows-1252').decode(b);$('csv').value=t})}
  if(e.target.id==='fileBl'&&e.target.files[0])lerBL(e.target.files[0]);
+ if(e.target.id==='fileCad'&&e.target.files[0]){if(!podeEditar()){toast('Seu perfil é só de consulta');return}
+  try{if(!window.XLSX)await load('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');const wb=XLSX.read(await e.target.files[0].arrayBuffer());const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+   const k=(r,...n)=>{const c=Object.keys(r).find(x=>n.includes(norm(x)));return c?r[c]:''};
+   const l=rows.map(r=>({imo:k(r,'IMO'),navio:k(r,'NAVIO','NOME','NOMEDONAVIO','VESSEL'),bandeira:k(r,'BANDEIRA','FLAG')}));
+   const n=await salvarCad(l);$('cadRes').textContent=n+' navios importados/atualizados.';await logUser('importou planilha de navios','',n+' navios')}catch(x){$('cadRes').textContent='Não consegui ler o arquivo.'}}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('drawer').classList.remove('open');openId=null;document.querySelectorAll('.modal').forEach(m=>m.classList.remove('open'))}});
-['q','fCli','fNav','fPrev'].forEach(id=>$(id).addEventListener('input',vPre));
+document.addEventListener('input',e=>{if(e.target.id==='cadQ')cadLista()});
+['q','fCli','fNav','fPrev','fResp'].forEach(id=>$(id).addEventListener('input',vPre));
 $('fProc').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const old=editId?procs.find(p=>p.id===editId):null;
  const eta=d.etaAtual?new Date(d.etaAtual).getTime():null;const o={...d,id:old?.id||norm(d.codigo),codigo:d.codigo.toUpperCase(),navio:(d.navio||'').toUpperCase(),etaAtual:eta};
  if(eta&&!old?.etaInicial)o.etaInicial=eta;if(eta&&(!old||old.etaAtual!==eta)){o.etaFonte='manual';o.etaHistorico=[...(old?.etaHistorico||[]),...(old?.etaAtual?[{de:old.etaAtual,para:eta,fonte:'manual ('+(user?.email||'demonstração')+')',em:Date.now()}]:[])]}
@@ -644,6 +778,7 @@ async function startLive(cfg){
   else{perfil='consulta';
    un.push(db.collection('ra_usuarios').doc(em).onSnapshot(d=>{const x=d.exists?d.data():null;if(!x||!x.ativo){$('semAcesso').classList.add('open');perfil='nenhum'}else{$('semAcesso').classList.remove('open');perfil=x.perfil||'consulta';if(perfil==='admin'&&!usrSub){usrSub=true;snap(db.collection('ra_usuarios'),r=>usuarios=r)}}render()},()=>{$('semAcesso').classList.add('open')}));
   }
+  un.push(db.collection('ra_cadastro_navios').onSnapshot(q=>{CADFS=q.docs.map(d=>d.data());montaCad();render()},()=>{}));
   snap(db.collection('ra_processos'),r=>procs=r);
   snap(db.collection('ra_alertas').orderBy('criadoEm','desc').limit(400),r=>alertas=r);
   snap(db.collection('ra_historico').orderBy('em','desc').limit(300),r=>hist=r);

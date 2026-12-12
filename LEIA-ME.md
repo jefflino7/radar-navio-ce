@@ -70,6 +70,15 @@ Instale também `https://jefflino7.github.io/radar-navio-ce/tampermonkey/semafor
 ## Cadastro de navios
 `dados/navios.json` tem 364 navios (IMO, nome, bandeira), tirados da planilha Lista_de_Navios. O painel, o Robô Porto de Santos e o script do Semafórico usam esse cadastro para achar o IMO pelo nome, aceitando até 2 letras de diferença. Por exemplo, "ESPIRITO SANTOS EXPRESS" do Sigraweb vira IMO 9793923, que está no cadastro como "ESPIRITO SANTO EXPRESS".
 
+## Uso no dia a dia
+- **Hoje** (tela inicial): chegadas de hoje e de amanhã, o que precisa de você, barra, atracação e chegadas das últimas 24 h, e ETAs vencidos.
+- **Calendário**: os próximos 14 dias com os navios e os processos. As cores mostram previsto, sem CE, na barra e atracado.
+- **Buscar** (Ctrl+K ou /): acha processo, importador, navio, IMO, BL, CE, contêiner, ref. do cliente ou responsável de qualquer tela. Enter abre o processo.
+- **Só meus processos** (no topo): filtra pelo analista do processo no Sigraweb, comparando o e-mail dele com o seu login.
+- **Exportar Excel** (Pré-Registro): baixa a lista com os filtros aplicados.
+- **Cadastro de navios** (Robôs e dados): busca, inclusão, edição, remoção e importação de planilha (IMO, Navio, Bandeira).
+- **Telegram**: com os segredos `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID` no GitHub, os robôs avisam chegada à barra, atracação, mudança de ETA, CE localizada e CE em prioridade alta. Isso inclui os alertas criados pelos scripts do Sigraweb e do Semafórico, que vão pelo Robô Vigia em até 30 min.
+
 ## Usuários e perfis
 Só o administrador (`internacional@aduana.org`) vê a aba **Usuários**. Ali ele cadastra o colaborador (nome, e-mail, senha inicial e perfil), bloqueia ou libera o acesso e envia o e-mail de troca de senha. Os perfis são:
 - **Administrador:** faz tudo.

@@ -50,12 +50,25 @@ def executar():
         if d.get("nome") != ROBO and agora - (d.get("ultimaExecucao") or 0) > 3 * 3600 * 1000:
             C.alerta("erro", f"{d.get('nome')} parado há mais de 3 horas", detalhe=d.get("mensagem", ""),
                      chave=f"parado-{d.get('nome')}-{agora // DIA}", gravidade="erro")
+    # Telegram: avisa alertas novos que ainda não foram enviados (ex.: criados pelos scripts do Sigraweb/Semafórico)
+    enviados = 0
+    if C.telegram_ativo():
+        for a in db.collection(C.COL_ALERTAS).where("status", "==", "novo").stream():
+            al = a.to_dict()
+            if al.get("notificado") or (al.get("criadoEm") or 0) < agora - 2 * DIA:
+                continue
+            importante = al.get("tipo") in ("chegada", "eta", "divergencia") or al.get("gravidade") in ("erro", "ok")
+            if importante:
+                linha2 = f"{C.fmt(al.get('de'))} → {C.fmt(al.get('para'))}" if al.get("de") and al.get("para") else al.get("detalhe", "")
+                C.telegram(f"⚓ {al.get('titulo')}\n{al.get('processo', '')} · {al.get('navio', '')}\n{linha2}\nhttps://jefflino7.github.io/radar-navio-ce/")
+                enviados += 1
+            a.reference.update({"notificado": True})
     apagados = 0
     for a in db.collection(C.COL_ALERTAS).where("status", "==", "resolvido").stream():
         if (a.to_dict().get("criadoEm") or agora) < agora - 60 * DIA and apagados < 300:
             a.reference.delete()
             apagados += 1
-    C.status_robo(ROBO, True, f"{pend} novas pendências · {apagados} alertas antigos removidos")
+    C.status_robo(ROBO, True, f"{pend} novas pendências · {enviados} avisos no Telegram · {apagados} alertas antigos removidos")
     return 0
 
 

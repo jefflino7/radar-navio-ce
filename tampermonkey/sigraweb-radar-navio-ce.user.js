@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.0.0
+// @version      1.1.0
 // @description  Lê os processos marítimos do Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -141,6 +141,8 @@
       sigraLidoEm: agora, atualizadoEm: agora, atualizadoPor: 'Script Sigraweb (' + (GM_getValue('radar_email') || '') + ')'
     };
     if (imp.cnpj) d.cnpj = cnpjFmt(imp.cnpj);
+    const an = p.analistaDespachante;   // só nome e e-mail do analista
+    if (an && typeof an === 'object' && (an.nome || an.email)) { d.responsavelNome = an.nome || ''; d.responsavelEmail = String(an.email || '').toLowerCase(); }
     const bl = blValido(p.docCarga); if (bl) { d.docCarga = bl; if (!ex || !ex.bl) d.bl = bl; }
     if (p.localEmbarque) d.localEmbarque = String(p.localEmbarque);
     if (Array.isArray(p.containers) && p.containers.length) d.conteineres = p.containers.map(c => c.numero || c).filter(Boolean).join(', ');
