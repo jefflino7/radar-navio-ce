@@ -45,6 +45,12 @@ def ms(v):
     return int(dt.timestamp() * 1000)
 
 
+def ce_valida(v):
+    """CE Mercante tem 15 dígitos; '0', vazio ou texto não contam."""
+    d = "".join(ch for ch in str(v or "") if ch.isdigit())
+    return d if len(d) == 15 and set(d) != {"0"} else ""
+
+
 def iso(msv):
     return datetime.fromtimestamp(msv / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -99,12 +105,33 @@ def executar(cliente=None):
         antes = p.get("sigra") or {}
         sig = {k: d.get(k) for k in CAMPOS}
         upd = {"sigra": sig, "sigraLidoEm": agora}
-        if sig.get("ceMercante") and not antes.get("ceMercante"):
-            upd["ceMercante"] = str(sig["ceMercante"])
+        ce_sg, ce_ra = ce_valida(sig.get("ceMercante")), ce_valida(p.get("ceMercante"))
+        if ce_sg and not ce_ra:
+            # Sigraweb -> Radar
+            upd["ceMercante"] = ce_sg
             upd["ceLocalizadaEm"] = agora
+            upd["cePendenteSigraweb"] = False
             C.alerta("ce", "CE Mercante localizada", processo=cod, navio=p.get("navio", ""),
-                     detalhe=f"CE {sig['ceMercante']} preenchida no Sigraweb", chave=f"ce-{cod}-{sig['ceMercante']}", gravidade="ok")
-            C.historico(ROBO, "CE Mercante localizada", cod, str(sig["ceMercante"]))
+                     detalhe=f"CE {ce_sg} preenchida no Sigraweb", chave=f"ce-{cod}-{ce_sg}", gravidade="ok")
+            C.historico(ROBO, "CE Mercante localizada (Sigraweb → Radar)", cod, ce_sg)
+        elif ce_ra and not ce_sg:
+            # Radar -> Sigraweb
+            if escrita:
+                try:
+                    sg.atualizar(idsg, {"ceMercante": ce_ra})
+                    upd["cePendenteSigraweb"] = False
+                    C.historico(ROBO, "CE Mercante gravada no Sigraweb (Radar → Sigraweb)", cod, ce_ra)
+                except Exception as e:
+                    upd["cePendenteSigraweb"] = True
+                    C.historico(ROBO, "ERRO ao gravar CE no Sigraweb", cod, str(e)[:200])
+            else:
+                upd["cePendenteSigraweb"] = True
+        elif ce_sg and ce_ra and ce_sg != ce_ra:
+            C.alerta("pendencia", "CE diferente entre Sigraweb e Radar", processo=cod, navio=p.get("navio", ""),
+                     detalhe=f"Sigraweb {ce_sg} × Radar {ce_ra}. Confira e corrija um dos dois.",
+                     chave=f"cediv-{cod}-{ce_sg}-{ce_ra}", gravidade="erro")
+        elif ce_sg and ce_ra:
+            upd["cePendenteSigraweb"] = False
         for campo_sg, campo_ra, titulo in (("dtChegadaBrasil", "dtChegadaBrasil", "Chegada no Brasil registrada"),
                                            ("dtPresencaCarga", "dtPresencaCarga", "Presença de carga registrada"),
                                            ("dtLiberacaoMarinhaMercante", "dtMarinhaMercante", "Marinha Mercante liberada"),

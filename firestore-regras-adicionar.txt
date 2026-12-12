@@ -1,19 +1,40 @@
-// Acrescente estes blocos dentro de "match /databases/{database}/documents { ... }"
-// (Firebase Console > Firestore > Regras), SEM apagar as regras dos outros sistemas.
+// Radar Navio/CE Mercante — regras com perfis de acesso.
+// Firebase Console > Firestore > Regras: cole este bloco DENTRO de
+// "match /databases/{database}/documents { ... }", SUBSTITUINDO os blocos ra_ colados antes.
+// Não apague as regras dos outros sistemas (radar_duimps, radar_config...).
 // Os robôs usam a conta de serviço e não dependem destas regras.
 
+    function raEmail() { return request.auth.token.email.lower(); }
+    function raUsr() { return get(/databases/$(database)/documents/ra_usuarios/$(raEmail())).data; }
+    function raAdmin() {
+      return request.auth != null && (raEmail() in ['internacional@aduana.org']
+        || (exists(/databases/$(database)/documents/ra_usuarios/$(raEmail())) && raUsr().ativo == true && raUsr().perfil == 'admin'));
+    }
+    function raAtivo() {
+      return request.auth != null && exists(/databases/$(database)/documents/ra_usuarios/$(raEmail())) && raUsr().ativo == true;
+    }
+    function raLer() { return raAdmin() || raAtivo(); }
+    function raEditar() { return raAdmin() || (raAtivo() && raUsr().perfil in ['admin', 'operacional']); }
+
+    match /ra_usuarios/{email} {
+      allow read: if raAdmin() || (request.auth != null && raEmail() == email);
+      allow write: if raAdmin();
+    }
     match /ra_processos/{id} {
-      allow read, write: if request.auth != null;
+      allow read: if raLer();
+      allow write: if raEditar();
     }
     match /ra_alertas/{id} {
-      allow read, create, update: if request.auth != null;
+      allow read: if raLer();
+      allow create, update: if raEditar();
     }
     match /ra_historico/{id} {
-      allow read, create: if request.auth != null;   // ninguém edita nem apaga o histórico
+      allow read: if raLer();
+      allow create: if raEditar();        // ninguém edita nem apaga o histórico
     }
     match /ra_navios/{id} {
-      allow read: if request.auth != null;
+      allow read: if raLer();
     }
     match /ra_robos/{id} {
-      allow read: if request.auth != null;
+      allow read: if raLer();
     }

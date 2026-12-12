@@ -146,4 +146,15 @@ semce = [a for a in fake.collection(C.COL_ALERTAS).data.values() if a["processo"
 assert semce, "vigia deveria alertar CE faltando"
 print("OK  Vigia:", semce[0]["titulo"])
 print("histórico:", len(fake.collection(C.COL_HIST).data), "registros · robôs:", list(fake.collection(C.COL_ROBOS).data))
+# CE digitada no Radar sobe para o Sigraweb
+fake.collection(C.COL_PROC).data["MI265900"]["ceMercante"] = "152605399999999"
+sf2 = SigraFalso()
+RS.executar(sf2)
+assert ("1840001", {"ceMercante": "152605399999999"}) in sf2.escritas, sf2.escritas
+print("OK  CE do Radar gravada no Sigraweb:", sf2.escritas[-1])
+# conflito de CE vira pendência
+fake.collection(C.COL_PROC).data["MI260001"]["ceMercante"] = "152605388888888"
+RS.executar(SigraFalso())
+assert any(a["titulo"].startswith("CE diferente") for a in fake.collection(C.COL_ALERTAS).data.values())
+print("OK  CE diferente entre os dois sistemas virou pendência")
 print("TODOS OS TESTES PASSARAM")

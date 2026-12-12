@@ -104,6 +104,9 @@ textarea{width:100%;min-height:120px;font-family:ui-monospace,monospace;font-siz
 .robos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
 .empty{padding:24px;text-align:center;color:var(--mute)}
 [hidden]{display:none!important}
+body.ro [data-aprovar],body.ro [data-descartar],body.ro [data-resolver],body.ro #btnNovo,body.ro #dEdit,body.ro #dEnc,body.ro #sSave,body.ro #btnImp,body.ro #blSave{display:none!important}
+.resumo .n{font-size:34px;font-weight:300;line-height:1}.resumo a{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;margin-top:8px}.resumo a:hover{border-color:var(--blue)}
+.link{background:none;border:0;color:var(--blue);text-decoration:underline;cursor:pointer;font:inherit;font-size:14px;padding:0;min-height:auto}
 @media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.steps span:not(.d){display:none}.kpi:last-child{grid-column:1/-1}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.form{grid-template-columns:minmax(0,1fr)}.drawer dl{grid-template-columns:120px minmax(0,1fr)}
 table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
@@ -126,7 +129,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
    </div>
   </div>
   <nav id="nav">
-   <a href="#painel">Painel</a><a href="#pre-registro">Pré-Registro</a><a href="#navios">Navios</a><a href="#ce">CE Mercante</a><a href="#eta">Alterações de ETA</a><a href="#pendencias">Pendências</a><a href="#historico">Histórico</a><a href="#dados">Robôs e dados</a>
+   <a href="#painel">Painel</a><a href="#pre-registro">Pré-Registro</a><a href="#navios">Navios</a><a href="#ce">CE Mercante</a><a href="#eta">Alterações de ETA</a><a href="#pendencias">Pendências</a><a href="#historico">Histórico</a><a href="#dados">Robôs e dados</a><a href="#usuarios" id="navUsr" hidden>Usuários</a>
   </nav>
  </div>
 </header>
@@ -149,6 +152,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
  <section id="v-pendencias" hidden></section>
  <section id="v-historico" hidden></section>
  <section id="v-dados" hidden></section>
+ <section id="v-usuarios" hidden></section>
 </main>
 
 <aside class="drawer" id="drawer" aria-label="Detalhe"></aside>
@@ -179,8 +183,10 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
  <h2>Radar Navio/CE Mercante</h2><p class="note">Entre com o login dos sistemas da Aduana.</p>
  <input name="email" type="email" placeholder="E-mail" required autocomplete="username">
  <input name="senha" type="password" placeholder="Senha" required autocomplete="current-password">
- <button class="b p">Entrar</button><p class="note" id="loginErr"></p>
+ <button class="b p">Entrar</button><button type="button" class="link" id="btnEsqueci">Esqueci minha senha</button><p class="note" id="loginErr"></p>
 </form></div>
+<div id="semAcesso" class="modal"><div class="card"><h2>Acesso não liberado</h2><p>Seu login funciona, mas ainda não foi liberado no Radar Navio/CE Mercante. Peça ao administrador para cadastrar o seu e-mail na tela Usuários.</p><button class="b" id="btnSair2">Sair</button></div></div>
+<div class="modal" id="mResumo"><div class="card resumo"><button class="b x" data-close>Fechar</button><h2>Precisa de atenção</h2><p class="note" id="resumoTxt"></p><div id="resumoLista"></div></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -195,7 +201,9 @@ const rel=t=>{if(!t)return'';const d=t-Date.now(),a=Math.abs(d)/H;const s=a<1?Ma
 const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
 
 /* ---------------- estado ---------------- */
-let MODE='demo',db=null,user=null;
+let MODE='demo',db=null,user=null,perfil='admin',usuarios=[];
+const ADMINS=(window.RADAR_ADMINS||['internacional@aduana.org']).map(e=>e.toLowerCase());
+const podeEditar=()=>perfil==='admin'||perfil==='operacional';
 let procs=[],alertas=[],hist=[],robos=[];
 
 /* ---------------- demonstração ---------------- */
@@ -321,9 +329,9 @@ function vNavios(){
 }
 function vCE(){
  const now=Date.now(),ps=procs.filter(p=>!p.encerrado).sort((a,b)=>(a.ceMercante?1:0)-(b.ceMercante?1:0)||(a.etaAtual||9e15)-(b.etaAtual||9e15));
- $('v-ce').innerHTML=`<div class="card"><h2>Radar CE Mercante</h2><p class="note">Os robôs leem a CE preenchida no Sigraweb e cobram as que faltam quando a chegada se aproxima (10 dias; prioridade alta com 5 dias). A consulta no Mercante continua manual por enquanto: copie CNPJ e BL e consulte pelo Sigraweb ou pelo site do Mercante.</p>
+ $('v-ce').innerHTML=`<div class="card"><h2>Radar CE Mercante</h2><p class="note">Os robôs leem a CE preenchida no Sigraweb e cobram as que faltam quando a chegada se aproxima (10 dias; prioridade alta com 5 dias). A CE vai e volta sozinha: se for preenchida no Sigraweb, o script/robô traz para cá; se for digitada aqui (Editar processo), o robô grava no Sigraweb. Quando os dois têm números diferentes, vira pendência.</p>
  <div class="scroll"><table class="stack"><thead><tr><th>Processo</th><th>Importador / CNPJ</th><th>BL / Doc. carga</th><th>Chegada</th><th>CE Mercante</th><th></th></tr></thead><tbody>
- ${ps.map(p=>{const dias=p.etaAtual?Math.round((p.etaAtual-now)/D):null;const pr=p.ceMercante?'<span class="pill p-green">Localizada</span>':dias==null?'<span class="pill p-gray">Sem previsão</span>':dias<=5?'<span class="pill p-pink">Prioridade alta</span>':dias<=10?'<span class="pill p-orange">Consultar</span>':'<span class="pill p-gray">Aguardar</span>';
+ ${ps.map(p=>{const dias=p.etaAtual?Math.round((p.etaAtual-now)/D):null;const pr=p.ceMercante?(p.cePendenteSigraweb?'<span class="pill p-orange">Falta no Sigraweb</span>':'<span class="pill p-green">Localizada</span>'):dias==null?'<span class="pill p-gray">Sem previsão</span>':dias<=5?'<span class="pill p-pink">Prioridade alta</span>':dias<=10?'<span class="pill p-orange">Consultar</span>':'<span class="pill p-gray">Aguardar</span>';
  return`<tr><td><a href="#" data-cod="${esc(p.codigo)}"><b>${esc(p.codigo)}</b></a></td><td>${esc(p.importador)}<div class="note mono">${esc(p.cnpj||'—')}</div></td><td class="mono">${esc(p.bl||p.docCarga||'—')}</td><td class="num">${fD(p.etaAtual)}${dias!=null&&!p.dtChegadaBrasil?`<div class="note">${dias>=0?'em '+dias+' dia(s)':'passou'}</div>`:''}</td><td class="mono">${p.ceMercante?esc(p.ceMercante)+`<div class="note">${p.ceLocalizadaEm?'localizada '+rel(p.ceLocalizadaEm):''}</div>`:'—'} ${pr}</td><td>${p.ceMercante?'':`<button class="b s" data-copy="${esc(p.cnpj||'')}">Copiar CNPJ</button> <button class="b s" data-copy="${esc(p.bl||p.docCarga||'')}">Copiar BL</button>`}</td></tr>`}).join('')}
  </tbody></table></div>
  <p class="note">Mercante: <a href="https://www.mercante.transportes.gov.br/g36127/servlet/serpro.siscomex.mercante.servlet.MercanteController" target="_blank" rel="noopener">abrir o sistema Mercante</a> (com certificado digital).</p></div>`;
@@ -396,6 +404,24 @@ async function setProc(list){
  if(MODE==='live'){const b=db.batch();list.forEach(p=>{const{id,...d}=p;b.set(db.collection('ra_processos').doc(id),{...d,atualizadoEm:Date.now(),atualizadoPor:user?.email||''},{merge:true})});await b.commit()}
  else{list.forEach(p=>{const i=procs.findIndex(x=>x.id===p.id);i>=0?procs[i]={...procs[i],...p}:procs.push(p)});saveDemo();render()}
 }
+async function setUsuario(id,d){
+ if(MODE==='live')await db.collection('ra_usuarios').doc(id.toLowerCase()).set(d,{merge:true});
+ else{const i=usuarios.findIndex(u=>u.id===id);i>=0?usuarios[i]={...usuarios[i],...d}:usuarios.push({id,...d});render()}
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='fUsr')return;e.preventDefault();
+ const f=new FormData(e.target),email=f.get('email').trim().toLowerCase(),senha=f.get('senha').trim(),res=$('usrRes');res.textContent='Cadastrando…';
+ try{
+  if(MODE==='live'&&senha){
+   const sec=firebase.apps.find(a=>a.name==='cadastro')||firebase.initializeApp(window.FIREBASE_CONFIG,'cadastro');
+   try{await sec.auth().createUserWithEmailAndPassword(email,senha);await sec.auth().signOut()}
+   catch(err){if(err.code!=='auth/email-already-in-use')throw err;res.textContent='Este e-mail já tinha login; mantive a senha atual dele. '}
+  }
+  await setUsuario(email,{nome:f.get('nome').trim(),perfil:f.get('perfil'),ativo:true,criadoPor:user?.email||'demonstração',criadoEm:Date.now()});
+  await logUser('cadastrou usuário','',email+' ('+PERFIS[f.get('perfil')]+')');
+  e.target.reset();res.textContent+='Colaborador cadastrado.';
+ }catch(err){res.textContent='Erro: '+(err.code==='auth/weak-password'?'senha fraca (mínimo 6 caracteres)':err.code==='auth/invalid-email'?'e-mail inválido':(err.message||err))}
+});
 async function setAlerta(id,d){
  if(MODE==='live')await db.collection('ra_alertas').doc(id).set(d,{merge:true});
  else{const a=alertas.find(x=>x.id===id);Object.assign(a,d);saveDemo();render()}
@@ -455,7 +481,7 @@ let vistos=new Set();try{vistos=new Set(JSON.parse(localStorage.getItem(SEEN)||'
 const marcarVisto=id=>{vistos.add(id);try{localStorage.setItem(SEEN,JSON.stringify([...vistos].slice(-500)))}catch(e){}};
 let popAtual=null;
 function popup(){
- if($('popup').classList.contains('show'))return;
+ if($('popup').classList.contains('show')||$('mResumo').classList.contains('open'))return;
  const a=alertas.filter(a=>a.status==='novo'&&!vistos.has(a.id)&&Date.now()-a.criadoEm<D&&(etaPendente(a)||a.gravidade==='erro'||a.tipo==='chegada'||a.tipo==='ce')).sort((a,b)=>b.criadoEm-a.criadoEm)[0];
  if(!a)return;popAtual=a;
  $('popup').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:17px">🔔 ${esc(a.titulo)}</b><span class="pill ${a.gravidade==='ok'?'p-green':a.gravidade==='erro'?'p-pink':'p-orange'}">${a.gravidade==='ok'?'Boa notícia':'Atenção'}</span></div>
@@ -480,14 +506,40 @@ function central(){
 }
 
 /* ---------------- render / navegação ---------------- */
-const VIEWS={painel:vPainel,'pre-registro':vPre,navios:vNavios,ce:vCE,eta:vETA,pendencias:vPend,historico:vHist,dados:vDados};
+const PERFIS={admin:'Administrador',operacional:'Operacional',consulta:'Consulta'};
+function vUsuarios(){
+ if(perfil!=='admin'){$('v-usuarios').innerHTML='<p class="empty card">Somente o administrador vê esta tela.</p>';return}
+ const lst=[...usuarios].sort((a,b)=>(a.nome||a.id).localeCompare(b.nome||b.id));
+ $('v-usuarios').innerHTML=`<div class="grid2"><div class="card"><h2>Usuários do Radar</h2><p class="note">Só quem está nesta lista (e ativo) entra no sistema. Administrador: ${esc(ADMINS.join(', '))}.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th></th></tr></thead><tbody>
+ ${lst.map(u=>`<tr><td>${esc(u.nome||'—')}</td><td>${esc(u.id)}</td><td><select data-uperfil="${esc(u.id)}" aria-label="Perfil">${Object.entries(PERFIS).map(([k,v])=>`<option value="${k}" ${u.perfil===k?'selected':''}>${v}</option>`).join('')}</select></td><td>${u.ativo?'<span class="pill p-green">Ativo</span>':'<span class="pill p-gray">Bloqueado</span>'}</td><td style="white-space:nowrap"><button class="b s" data-uativo="${esc(u.id)}">${u.ativo?'Bloquear':'Liberar'}</button> <button class="b s" data-ureset="${esc(u.id)}">Enviar troca de senha</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Nenhum colaborador cadastrado.</td></tr>'}
+ </tbody></table></div></div>
+ <div class="card"><h2>Cadastrar colaborador</h2><form class="form" id="fUsr" style="grid-template-columns:minmax(0,1fr)">
+  <label>Nome<input name="nome" required></label><label>E-mail<input name="email" type="email" required></label>
+  <label>Senha inicial (mín. 6 caracteres)<input name="senha" type="text" minlength="6" placeholder="deixe em branco se o e-mail já usa o Radar do Canal"></label>
+  <label>Perfil<select name="perfil"><option value="operacional">Operacional — aprova ETA, resolve pendências, importa</option><option value="consulta">Consulta — só visualiza</option><option value="admin">Administrador</option></select></label>
+  <button class="b p">Cadastrar</button><p class="note" id="usrRes"></p></form>
+  <p class="note">Se o colaborador já tem login no Radar do Canal, deixe a senha em branco: ele entra com a mesma senha. Para trocar a senha, use "Enviar troca de senha" — ele recebe um e-mail do Firebase.</p></div></div>`;
+}
+let resumoMostrado=false;
+function resumo(force){
+ if(!force&&resumoMostrado)return;
+ const etaP=alertas.filter(etaPendente).length,ceA=alertas.filter(a=>a.status!=='resolvido'&&a.tipo==='ce'&&a.gravidade==='erro').length,pend=alertas.filter(ehPendencia).length,cheg=procs.filter(p=>p.etaAtual&&p.etaAtual>Date.now()&&p.etaAtual-Date.now()<=2*D&&!p.dtChegadaBrasil).length;
+ if(!force&&!(etaP||ceA||pend||cheg))return;
+ resumoMostrado=true;
+ $('resumoTxt').textContent=user?.email?user.email.split('@')[0]+', isto aguarda você hoje:':'Isto aguarda você hoje:';
+ $('resumoLista').innerHTML=[[etaP,'Alterações de ETA para aprovar','#eta','var(--orange)'],[ceA,'CE Mercante em prioridade alta (≤ 5 dias)','#ce','var(--pink)'],[pend,'Pendências abertas','#pendencias','var(--pink)'],[cheg,'Navios chegando em até 48 h','#navios','var(--blue)']].filter(x=>x[0]).map(([n,t,h,c])=>`<a href="${h}" data-fecha-resumo><span class="n" style="color:${c}">${n}</span><span>${t}</span></a>`).join('')||'<p>Nada pendente agora.</p>';
+ $('mResumo').classList.add('open');
+}
+const VIEWS={usuarios:vUsuarios,painel:vPainel,'pre-registro':vPre,navios:vNavios,ce:vCE,eta:vETA,pendencias:vPend,historico:vHist,dados:vDados};
 function view(){const v=(location.hash||'#painel').slice(1);return VIEWS[v]?v:'painel'}
 function render(){
+ document.body.classList.toggle('ro',!podeEditar());$('navUsr').hidden=perfil!=='admin';
  const v=view();
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='v-'+v);
  document.querySelectorAll('#nav a').forEach(a=>a.setAttribute('aria-current',a.hash==='#'+v?'page':'false'));
  VIEWS[v]();
- bell();popup();
+ bell();resumo();popup();
  if(openId&&$('drawer').classList.contains('open'))openProc(openId);
  if(MODE==='live'){const on=robos.some(r=>Date.now()-r.ultimaExecucao<45*6e4);$('dot').classList.toggle('off',!on);$('modo').textContent=on?'Robôs ativos':'Robôs sem rodar há mais de 45 min'}
 }
@@ -497,6 +549,7 @@ window.addEventListener('hashchange',()=>{$('drawer').classList.remove('open');o
 let editId=null;
 document.addEventListener('click',async e=>{
  const t=e.target;
+ if(!podeEditar()&&(t.dataset.aprovar||t.dataset.descartar||t.dataset.resolver||['btnNovo','dEdit','dEnc','sSave','btnImp','blSave'].includes(t.id))){toast('Seu perfil é só de consulta');return}
  if(t.id==='dClose'){$('drawer').classList.remove('open');openId=null;return}
  if(t.hasAttribute('data-close')){t.closest('.modal').classList.remove('open');return}
  if(t.dataset.aprovar){const a=alertas.find(x=>x.id===t.dataset.aprovar);await setAlerta(a.id,{aprovado:true,aprovadoPor:user?.email||'demonstração',aprovadoEm:Date.now(),status:'visto'});await logUser('aprovou alteração de ETA',a.processo,fDH(a.de)+' → '+fDH(a.para));toast('Aprovado. O robô grava no Sigraweb na próxima rodada.');return}
@@ -514,12 +567,18 @@ document.addEventListener('click',async e=>{
  if(t.id==='dEnc'){if(!t.dataset.ok){t.dataset.ok=1;t.textContent='Confirmar encerramento';return}const p=procs.find(x=>x.id===openId);await setProc([{id:p.id,encerrado:true}]);await logUser('encerrou o monitoramento',p.codigo,'');$('drawer').classList.remove('open');toast('Processo encerrado');return}
  if(t.id==='sSave'){const p=procs.find(x=>x.id===openId);const b=$('sBarra').value?new Date($('sBarra').value).getTime():null,a=$('sAtr').value?new Date($('sAtr').value).getTime():null;await setProc([{id:p.id,chegadaBarra:b,atracacao:a}]);await logUser('registrou horários do Semafórico',p.codigo,`barra ${fDH(b)} · atracação ${fDH(a)}`);toast('Horários salvos');return}
  if(t.id==='btnImp'){importar();return}
+ if(t.closest('[data-fecha-resumo]')){$('mResumo').classList.remove('open');return}
+ if(t.id==='btnEsqueci'){const em=$('fLogin').email.value.trim();if(!em){$('loginErr').textContent='Digite seu e-mail acima e clique de novo.';return}if(MODE==='live')firebase.auth().sendPasswordResetEmail(em).then(()=>$('loginErr').textContent='Enviamos um e-mail para trocar a senha.').catch(()=>$('loginErr').textContent='Não consegui enviar. Confira o e-mail.');return}
+ if(t.id==='btnSair2'){if(MODE==='live')firebase.auth().signOut();$('semAcesso').classList.remove('open');return}
+ if(t.dataset.uativo&&perfil==='admin'){const u=usuarios.find(x=>x.id===t.dataset.uativo);await setUsuario(u.id,{ativo:!u.ativo});await logUser(u.ativo?'bloqueou usuário':'liberou usuário','',u.id);return}
+ if(t.dataset.ureset&&perfil==='admin'){if(MODE==='live')firebase.auth().sendPasswordResetEmail(t.dataset.ureset).then(()=>toast('E-mail de troca de senha enviado')).catch(()=>toast('Não consegui enviar'));else toast('Demonstração: e-mail não enviado');return}
  if(t.id==='blSave'){const id=$('blProc').value;if(!id){toast('Escolha o processo');return}const v={};document.querySelectorAll('[data-bl]').forEach(i=>{if(i.value.trim())v[i.dataset.bl]=i.value.trim()});const p=procs.find(x=>x.id===id);const u={id};if(v.navio)u.navio=v.navio.toUpperCase();if(v.viagem)u.viagem=v.viagem;if(v.bl)u.bl=v.bl;if(v.conteineres)u.conteineres=v.conteineres;if(v.embarque)u.localEmbarque=v.embarque;if(v.cnpj&&!p.cnpj)u.cnpj=v.cnpj;
   if(p.navio&&u.navio&&norm(p.navio)!==norm(u.navio)){await logUser('BL com navio diferente do cadastrado',p.codigo,p.navio+' × '+u.navio);if(MODE==='live')await db.collection('ra_alertas').add({tipo:'pendencia',titulo:'Navio do BL diferente do cadastrado',processo:p.codigo,navio:u.navio,detalhe:`Cadastrado ${p.navio} · BL ${u.navio} (possível transbordo)`,status:'novo',gravidade:'atencao',criadoEm:Date.now()});toast('Navio diferente: gerei uma pendência');return}
   await setProc([u]);await logUser('leu o BL e atualizou o processo',p.codigo,Object.keys(u).filter(k=>k!=='id').join(', '));toast('Processo atualizado');return}
  const pc=t.closest('[data-p]');if(pc&&!t.closest('button')&&!t.closest('a')){openProc(pc.dataset.p);return}
 });
-document.addEventListener('change',e=>{
+document.addEventListener('change',async e=>{
+ if(e.target.dataset.uperfil&&perfil==='admin'){await setUsuario(e.target.dataset.uperfil,{perfil:e.target.value});await logUser('alterou perfil','',e.target.dataset.uperfil+' → '+PERFIS[e.target.value]);toast('Perfil alterado');return}
  if(e.target.id==='fileCsv'){const f=e.target.files[0];if(f)f.arrayBuffer().then(b=>{let t=new TextDecoder('utf-8').decode(b);if(t.includes('�'))t=new TextDecoder('windows-1252').decode(b);$('csv').value=t})}
  if(e.target.id==='fileBl'&&e.target.files[0])lerBL(e.target.files[0]);
 });
@@ -540,14 +599,19 @@ async function startLive(cfg){
  $('fLogin').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);$('loginErr').textContent='';auth.signInWithEmailAndPassword(f.get('email'),f.get('senha')).catch(()=>$('loginErr').textContent='E-mail ou senha inválidos.')};
  let un=[];
  auth.onAuthStateChanged(u=>{un.forEach(f=>f());un=[];user=u;$('login').style.display=u?'none':'grid';if(!u)return;
-  const snap=(q,fn)=>un.push(q.onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));render()}));
+  const snap=(q,fn)=>un.push(q.onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,...d.data()})));render()},()=>{}));
+  const em=(u.email||'').toLowerCase();let usrSub=false;
+  if(ADMINS.includes(em)){perfil='admin';snap(db.collection('ra_usuarios'),r=>usuarios=r)}
+  else{perfil='consulta';
+   un.push(db.collection('ra_usuarios').doc(em).onSnapshot(d=>{const x=d.exists?d.data():null;if(!x||!x.ativo){$('semAcesso').classList.add('open');perfil='nenhum'}else{$('semAcesso').classList.remove('open');perfil=x.perfil||'consulta';if(perfil==='admin'&&!usrSub){usrSub=true;snap(db.collection('ra_usuarios'),r=>usuarios=r)}}render()},()=>{$('semAcesso').classList.add('open')}));
+  }
   snap(db.collection('ra_processos'),r=>procs=r);
   snap(db.collection('ra_alertas').orderBy('criadoEm','desc').limit(400),r=>alertas=r);
   snap(db.collection('ra_historico').orderBy('em','desc').limit(300),r=>hist=r);
   snap(db.collection('ra_robos'),r=>robos=r);
  });
 }
-function startDemo(){MODE='demo';demo();try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s){procs=s.procs;alertas=s.alertas;hist=s.hist}}catch(e){}render()}
+function startDemo(){MODE='demo';demo();perfil='admin';usuarios=[{id:'internacional@aduana.org',nome:'Jefferson (administrador)',perfil:'admin',ativo:true},{id:'operacional.santos@aduana.org',nome:'Operacional Santos',perfil:'operacional',ativo:true},{id:'estagiario@aduana.org',nome:'Estagiário',perfil:'consulta',ativo:false}];try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s){procs=s.procs;alertas=s.alertas;hist=s.hist}}catch(e){}render()}
 if(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey&&!/COLE/.test(window.FIREBASE_CONFIG.apiKey))startLive(window.FIREBASE_CONFIG).catch(()=>{toast('Sem conexão com o Firebase — modo demonstração');startDemo()});
 else startDemo();
 setInterval(()=>{if(!document.querySelector('.modal.open')&&!document.activeElement?.matches('input,textarea,select'))render()},60000);
