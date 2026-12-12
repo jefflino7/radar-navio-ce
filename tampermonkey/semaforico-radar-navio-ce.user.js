@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Semafórico ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.1.0
+// @version      1.2.0
 // @description  Com o Semafórico aberto e logado, lê Esperadas, Previsão de Entrada, Chegada na Barra e Atracadas, cruza pelo IMO com os processos do Radar e atualiza barra, atracação e previsão. Mostra quantos acessos restam no mês.
 // @author       Jefferson Lino
 // @match        http://sistema.semaforico.com.br/Semaforico/*
@@ -113,7 +113,7 @@
     ]);
     const nav = o => (o.NAVIO || o.NOMEDONAVIO || '').toUpperCase();
     return {
-      esperadas: esp.map(o => ({ imo: o.IMO, navio: nav(o), data: dataBR(o.DATAPREVISTAENTRADA), consignacao: o.CONSIGNACAO, procedencia: o.PROCEDENCIA, barra: o.BARRA })),
+      esperadas: esp.map(o => ({ imo: o.IMO, navio: nav(o), bandeira: (o.BANDEIRA || '').toUpperCase(), data: dataBR(o.DATAPREVISTAENTRADA), consignacao: o.CONSIGNACAO, procedencia: o.PROCEDENCIA, barra: o.BARRA })),
       previsao: prev.map(o => ({ imo: o.IMO, navio: nav(o), quando: dataBR(o.DATAPREVISTAENTRADA, o.HORA), confirmado: /^S/i.test(o.CONF || ''), armazem: o.ARMAZEM })),
       barra: barra.map(o => ({ imo: o.IMO, navio: nav(o), quando: dataBR(o.DATABARRA, o.HORA) })),
       atracadas: atr.map(o => ({ imo: o.IMO, navio: nav(o), armazem: o.ARMAZEM, entrada: dataBR(o.DATAENTRADA), fundeio: dataBR(o.DATAFUNDEIOENTRADA, o.HORAFUNDEIOENTRADA), saida: dataBR(o.DATAPREVISAOSAIDA) }))
@@ -163,6 +163,7 @@
         chegadaBarra: b ? b.quando : null, atracadoEm: a ? (a.entrada || a.fundeio) : null, previsaoSaida: a ? a.saida : null };
       const upd = { semaforico: sem };
       if (imo && !p.imo) { upd.imo = imo; upd.imoFonte = 'cadastro (script Semafórico)'; }
+      if (!p.bandeira && e && e.bandeira) upd.bandeira = e.bandeira;
       if (b && b.quando && !p.chegadaBarra) {
         upd.chegadaBarra = b.quando; rel.barra.push(cod);
         alertas.push({ chave: `barra-${cod}-${b.quando}`, a: { tipo: 'chegada', titulo: 'Navio chegou à barra (Semafórico)', processo: cod, navio: p.navio, detalhe: `Barra ${fmt(b.quando)}`, gravidade: 'ok' } });

@@ -85,6 +85,7 @@ def ler_tabelas(html):
         c_duv = _col(cols, "DUV")
         c_op = _col(cols, "OPERA")
         c_merc = _col(cols, "MERCADORIA", "CARGO")
+        c_band = _col(cols, "BANDEIRA", "FLAG")
         for _, r in t.iterrows():
             navio = str(r.get(c_navio, "") or "").strip()
             if not navio or navio.lower() == "nan" or C.norm(navio) in ("NAVIO", "SHIP"):
@@ -96,7 +97,7 @@ def ler_tabelas(html):
             linhas.append({
                 "navio": navio.upper(), "imo": imo, "viagem": g(c_viagem), "eta": parse_data(g(c_cheg)),
                 "etaTexto": g(c_cheg), "terminal": g(c_term), "agencia": g(c_ag), "duv": g(c_duv),
-                "operacao": g(c_op), "mercadoria": g(c_merc)})
+                "operacao": g(c_op), "mercadoria": g(c_merc), "bandeira": g(c_band).upper()})
     return linhas
 
 
@@ -142,7 +143,7 @@ def executar(html=None):
             cad, exato = C.buscar_navio(p.get("navio"))
             if cad:
                 p["imo"] = cad["imo"]
-                ref.update({"imo": cad["imo"], "imoFonte": "cadastro" if exato else f"cadastro (grafia: {cad['navio']})"})
+                ref.update({"bandeira": p.get("bandeira") or cad.get("bandeira", ""), "imo": cad["imo"], "imoFonte": "cadastro" if exato else f"cadastro (grafia: {cad['navio']})"})
                 C.historico(ROBO, "IMO preenchido pelo cadastro de navios", cod,
                             f"{p.get('navio')} → IMO {cad['imo']}" + ("" if exato else f" (no cadastro: {cad['navio']})"))
         linha, motivo = casar(p, linhas)
@@ -165,6 +166,8 @@ def executar(html=None):
                "agencia": linha["agencia"], "duv": linha["duv"]}
         if linha["imo"] and not p.get("imo"):
             upd["imo"] = linha["imo"]
+        if linha.get("bandeira") and not p.get("bandeira"):
+            upd["bandeira"] = linha["bandeira"]
         if linha["viagem"] and not p.get("viagem"):
             upd["viagem"] = linha["viagem"]
         novo = linha["eta"]
