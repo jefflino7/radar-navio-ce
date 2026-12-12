@@ -1,11 +1,10 @@
-// Cole aqui o mesmo firebaseConfig do Radar do Canal (projeto aduana-sistemas).
-// Firebase Console > engrenagem > Configurações do projeto > Seus apps > Configuração do SDK.
-// Enquanto tiver "COLE_AQUI", o painel abre em modo demonstração.
+// firebaseConfig do projeto aduana-sistemas (o mesmo do Radar do Canal).
+// Esta configuração é pública por natureza: a proteção dos dados vem do login e das regras do Firestore.
 window.FIREBASE_CONFIG = {
-  apiKey: "COLE_AQUI",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyBkOlsDWwD-9267DPRgv7j8uEuub41hAgk",
+  authDomain: "aduana-sistemas.firebaseapp.com",
+  projectId: "aduana-sistemas",
+  storageBucket: "aduana-sistemas.firebasestorage.app",
+  messagingSenderId: "819834285065",
+  appId: "1:819834285065:web:2a2abd0d77029479fe9cd8"
 };
