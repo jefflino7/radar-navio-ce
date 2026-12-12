@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.1.0
+// @version      1.2.0
 // @description  Lê os processos marítimos do Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -149,6 +149,12 @@
     if (p.recinto) d.recinto = typeof p.recinto === 'object' ? [p.recinto.codigo, p.recinto.nome].filter(Boolean).join(' – ') : String(p.recinto);
     for (const [a, b] of [['dtEmbarque', 'dtEmbarque'], ['dtChegadaBrasil', 'dtChegadaBrasil'], ['dtLiberacaoMarinhaMercante', 'dtMarinhaMercante'], ['dtPresencaCarga', 'dtPresencaCarga'], ['dtRegistro', 'dtRegistro']]) {
       const v = ms(p[a]); if (v) d[b] = v;
+    }
+    // AFRMM (Marinha Mercante) pelo CCT Marítimo do Sigraweb
+    const cct = p.cctMaritimo;
+    if (cct && typeof cct === 'object' && (cct.vlAfrmmDevido != null || cct.afrmmQuitado != null)) {
+      d.afrmmDevido = Number(cct.vlAfrmmDevido) || 0; d.afrmmPago = Number(cct.vlAfrmmPago) || 0;
+      d.afrmmQuitado = !!cct.afrmmQuitado; d.cctBloqueio = !!cct.bloqueioAtivo;
     }
     if (p.cancelado || p.dtEncerramento) d.encerrado = true;
     // navio: Sigraweb preenche se o Radar não tem; se forem diferentes, vira pendência (possível transbordo)

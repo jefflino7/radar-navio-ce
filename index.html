@@ -57,7 +57,7 @@ button.s{min-height:36px;font-size:14px;padding:0 12px}
 .bell{position:relative;background:transparent!important;color:#fff!important;border-color:#5d7c9c!important}
 .bell b{position:absolute;top:-6px;right:-6px;background:var(--pink);color:#fff;border-radius:99px;font-size:12px;padding:0 6px}
 .pr{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.lr{display:grid;grid-template-columns:118px minmax(150px,1.3fr) minmax(170px,1.3fr) 150px 190px 150px 170px;gap:12px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.lr{display:grid;grid-template-columns:118px minmax(150px,1.3fr) minmax(170px,1.3fr) 150px 190px 150px 215px;gap:12px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
 .lr:last-child{border-bottom:0}.lr:hover{background:var(--soft)}
 .lr.hd{cursor:default;background:var(--soft);font-weight:700;color:var(--mute);font-size:13px;position:sticky;top:0;z-index:1}
 .lr .cod{font-weight:700;font-size:15px;white-space:nowrap}.lr .sm{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -247,7 +247,7 @@ function demo(){
   {id:'MI260001',codigo:'MI-26/0001',idSigra:'1000001',importador:'TECIDOS TÉCNICOS EXEMPLO LTDA',cnpj:'00.000.000/0001-91',refCliente:'BL0000001',bl:'BL0000001',docCarga:'BL0000001',navio:'NAVIO EXEMPLO',viagem:'643W',imo:'9000000',ceMercante:'150000000000001',ceLocalizadaEm:N-3*D,conteineres:'ABCU1234560',localEmbarque:'CNSHA - Shanghai',recinto:'Recinto exemplo – Santos',terminalPorto:'DPW',dtEmbarque:N-43*D,etaInicial:N-2*D,etaAtual:N-2*D+11*H,etaFonte:'Sigraweb',dtChegadaBrasil:N-2*D+10*H,dtMarinhaMercante:N-D+16*H,dtRegistro:N-D+17*H,etaHistorico:[{de:N-4*D,para:N-2*D+11*H,fonte:'Porto de Santos',em:N-6*D}]},
   {id:'MI265901',codigo:'MI-26/5901',idSigra:'1840210',importador:'METALÚRGICA VALE SUL LTDA',cnpj:'11.222.333/0001-44',refCliente:'PO 4500139441',bl:'MEDUJ1234567',navio:'MSC AURORA',viagem:'NA605R',imo:'9000001',bandeira:'PANAMA',etaInicial:N+6*D,etaAtual:N+8*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-24*D,responsavelNome:'Operacional Santos',responsavelEmail:'operacional.santos@aduana.org',terminalPorto:'BTP',localEmbarque:'Ningbo',etaHistorico:[{de:N+6*D,para:N+8*D,fonte:'Porto de Santos',em:N-3*H}]},
   {id:'MI265902',codigo:'MI-26/5902',idSigra:'1840233',importador:'CERÂMICA PAULISTA S.A.',cnpj:'22.333.444/0001-55',refCliente:'Pedido 52430',bl:'HLCUSHA2611001',navio:'SANTOS EXPRESS',viagem:'2648W',imo:'9000002',bandeira:'SINGAPURA',etaInicial:N+4*D,etaAtual:N+4*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-30*D,terminalPorto:'Santos Brasil',localEmbarque:'Shanghai',responsavelNome:'Operacional Santos',responsavelEmail:'operacional.santos@aduana.org'},
-  {id:'MI265903',codigo:'MI-26/5903',idSigra:'1840301',importador:'QUÍMICA LITORAL LTDA',cnpj:'33.444.555/0001-66',refCliente:'IMP 029/2026',bl:'ONEYHAMF77210',navio:'ATLANTIC IPÊ',viagem:'051S',imo:'9000003',bandeira:'LIBERIA',ceMercante:'152605300011223',ceLocalizadaEm:N-D,etaInicial:N+2*D,etaAtual:N+1.5*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-20*D,terminalPorto:'Ecoporto',localEmbarque:'Hamburgo',semaforico:{previsaoEntrada:N+1.5*D+18*H,previsaoConfirmada:true,armazem:'ECOPORTO',lidoEm:N-20*6e4}},
+  {id:'MI265903',codigo:'MI-26/5903',atracacao:N-6*H,afrmmDevido:2389.75,afrmmPago:0,afrmmQuitado:false,idSigra:'1840301',importador:'QUÍMICA LITORAL LTDA',cnpj:'33.444.555/0001-66',refCliente:'IMP 029/2026',bl:'ONEYHAMF77210',navio:'ATLANTIC IPÊ',viagem:'051S',imo:'9000003',bandeira:'LIBERIA',ceMercante:'152605300011223',ceLocalizadaEm:N-D,etaInicial:N+2*D,etaAtual:N+1.5*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-20*D,terminalPorto:'Ecoporto',localEmbarque:'Hamburgo',semaforico:{previsaoEntrada:N+1.5*D+18*H,previsaoConfirmada:true,armazem:'ECOPORTO',lidoEm:N-20*6e4}},
   {id:'MI265904',codigo:'MI-26/5904',idSigra:'',importador:'TÊXTIL RIBEIRA LTDA',cnpj:'44.555.666/0001-77',refCliente:'CCL/EXP/103/26',bl:'',navio:'',viagem:'',etaInicial:null,etaAtual:null,dtEmbarque:null},
   {id:'MI265905',codigo:'MI-26/5905',idSigra:'1840377',importador:'AUTOMAÇÃO BRASIL IND.',cnpj:'55.666.777/0001-88',refCliente:'Order#135885',bl:'COSU6402215870',navio:'ORIENT BAHIA',viagem:'036W',imo:'9000004',etaInicial:N+16*D,etaAtual:N+16*D,etaFonte:'Sigraweb',dtEmbarque:N-14*D,localEmbarque:'Xangai',responsavelNome:'Analista Exemplo',responsavelEmail:'analista.exemplo@aduana.org'},
   {id:'MI265906',codigo:'MI-26/5906',idSigra:'1840390',importador:'METALÚRGICA VALE SUL LTDA',cnpj:'11.222.333/0001-44',refCliente:'PO 4500139217',bl:'MEDUJ1234590',navio:'MSC AURORA',viagem:'NA605R',imo:'9000001',bandeira:'PANAMA',etaInicial:N+6*D,etaAtual:N+8*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-24*D,terminalPorto:'BTP',localEmbarque:'Ningbo'}
@@ -288,11 +288,12 @@ function bandeira(p){if(p.bandeira)return p.bandeira;const imo=p.imo;if(imo){con
 
 /* ---------------- regras ---------------- */
 const ETAPAS=['Embarcado','CE localizada','Chegada','Marinha Mercante','Presença de carga','DUIMP registrada'];
+const brl=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 function etapa(p){
- const f=[!!(p.dtEmbarque||p.etaAtual),!!p.ceMercante,!!(p.dtChegadaBrasil||p.atracacao),!!p.dtMarinhaMercante,!!p.dtPresencaCarga,!!p.dtRegistro];
+ const f=[!!(p.dtEmbarque||p.etaAtual),!!p.ceMercante,!!(p.dtChegadaBrasil||p.atracacao),!!(p.dtMarinhaMercante||p.afrmmQuitado),!!p.dtPresencaCarga,!!p.dtRegistro];
  let n=0;while(n<f.length&&f[n])n++;
  const done=f.filter(Boolean).length;
- const st=p.dtRegistro?['DUIMP registrada','p-green']:!f[0]?['Aguardando embarque','p-gray']:!f[1]?['Aguardando CE','p-orange']:!f[2]?['Aguardando chegada','p-blue']:!f[3]?['Aguardando Marinha Mercante','p-blue']:!f[4]?['Aguardando presença de carga','p-blue']:['Pronto para registro','p-green'];
+ const st=p.dtRegistro?['DUIMP registrada','p-green']:!f[0]?['Aguardando embarque','p-gray']:!f[1]?['Aguardando CE','p-orange']:!f[2]?['Aguardando chegada','p-blue']:!f[3]?['Ag. pagamento Marinha Mercante','p-orange']:!f[4]?['Aguardando presença de carga','p-blue']:['Pronto para registro','p-green'];
  return{f,done,pct:Math.round(done/6*100),st};
 }
 const alertasDe=cod=>alertas.filter(a=>a.processo===cod&&a.status!=='resolvido');
@@ -355,7 +356,7 @@ function cardProc(p){
   <div class="c4 mono"><div class="tx">${esc(p.ceMercante||'—')}</div><div class="sm">CE Mercante</div></div>
   <div class="c5"><div class="tx" style="color:${mud?'var(--orange)':'inherit'}"><b>${fD(p.etaAtual)}</b>${mud?` <span class="sm">(era ${fD(p.etaInicial)})</span>`:''}</div><div class="sm">${p.atracacao?'atracou '+fD(p.atracacao):p.chegadaBarra?'na barra '+fDH(p.chegadaBarra):p.etaAtual&&!p.dtChegadaBrasil?rel(p.etaAtual):p.dtChegadaBrasil?'chegou '+fD(p.dtChegadaBrasil):''}</div></div>
   <div class="c6"><div class="dots ${e.pct===100?'ok':''}">${e.f.map(x=>`<i class="${x?'d':''}"></i>`).join('')}</div><div class="sm">${e.done}/6 etapas</div></div>
-  <div class="c7" style="text-align:right"><span class="pill ${e.st[1]}">${e.st[0]}</span></div>
+  <div class="c7" style="text-align:right"><span class="pill ${e.st[1]}">${e.st[0]}</span>${!e.f[3]&&e.f[2]&&p.afrmmDevido?`<div class="sm" style="margin-top:3px">AFRMM ${brl(p.afrmmDevido-(p.afrmmPago||0))}</div>`:''}</div>
  </div>`;
 }
 let ultimasLinhas=[];
@@ -466,7 +467,7 @@ function openProc(id){
  <dt>Recinto / terminal</dt><dd>${esc(p.recinto||p.terminalPorto||'—')}</dd><dt>Contêineres</dt><dd class="mono">${esc(p.conteineres||'—')}</dd>
  <dt>ETA inicial</dt><dd>${fDH(p.etaInicial)}</dd><dt>ETA atual</dt><dd><b>${fDH(p.etaAtual)}</b> ${p.etaFonte?`<span class="note">(${esc(p.etaFonte)})</span>`:''}</dd></dl>
  <div class="box"><h3>Etapas</h3><div class="bar"><i class="${e.pct===100?'ok':''}" style="width:${e.pct}%"></i></div>
- <dl><dt>Chegada no Brasil</dt><dd>${fDH(p.dtChegadaBrasil)}</dd><dt>Marinha Mercante</dt><dd>${fDH(p.dtMarinhaMercante)}</dd><dt>Presença de carga</dt><dd>${fDH(p.dtPresencaCarga)}</dd><dt>Registro DUIMP</dt><dd>${fDH(p.dtRegistro)}</dd></dl></div>
+ <dl><dt>Chegada no Brasil</dt><dd>${fDH(p.dtChegadaBrasil)}</dd><dt>Marinha Mercante</dt><dd>${p.dtMarinhaMercante?fDH(p.dtMarinhaMercante):p.afrmmQuitado?'AFRMM quitado':p.afrmmDevido?'Ag. pagamento · AFRMM '+brl(p.afrmmDevido-(p.afrmmPago||0)):'—'}${p.cctBloqueio?' · <b style="color:#c0392b">bloqueio no CCT</b>':''}</dd><dt>Presença de carga</dt><dd>${fDH(p.dtPresencaCarga)}</dd><dt>Registro DUIMP</dt><dd>${fDH(p.dtRegistro)}</dd></dl></div>
  <div class="box"><h3>Confirmado pelo Semafórico</h3><div class="form"><label>Chegada à barra<input type="datetime-local" id="sBarra" value="${dl(p.chegadaBarra)}"></label><label>Atracação<input type="datetime-local" id="sAtr" value="${dl(p.atracacao)}"></label></div><button class="b s p" id="sSave" style="margin-top:8px">Salvar horários</button></div>
  ${eh.length?`<div class="box"><h3>Histórico da previsão</h3><ul class="tl">${eh.map(h=>`<li>${fD(h.de)} → <b>${fD(h.para)}</b><div class="note">${esc(h.fonte)} · ${fDH(h.em)}</div></li>`).join('')}</ul></div>`:''}
  ${al.length?`<div class="box"><h3>Alertas abertos</h3><ul class="list">${al.map(liAlerta).join('')}</ul></div>`:''}
