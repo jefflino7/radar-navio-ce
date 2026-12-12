@@ -157,4 +157,7 @@ fake.collection(C.COL_PROC).data["MI260001"]["ceMercante"] = "152605388888888"
 RS.executar(SigraFalso())
 assert any(a["titulo"].startswith("CE diferente") for a in fake.collection(C.COL_ALERTAS).data.values())
 print("OK  CE diferente entre os dois sistemas virou pendência")
+r, ex = C.buscar_navio("ESPIRITO SANTOS EXPRESS")
+assert r and r["imo"] == "9793923" and not ex, r
+print("OK  cadastro de navios acha IMO mesmo com grafia diferente:", r)
 print("TODOS OS TESTES PASSARAM")

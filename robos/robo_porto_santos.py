@@ -137,8 +137,15 @@ def executar(html=None):
         if not p.get("navio") or p.get("dtChegadaBrasil") or p.get("atracacao"):
             continue
         cod = p.get("codigo", p["_id"])
-        linha, motivo = casar(p, linhas)
         ref = db.collection(C.COL_PROC).document(p["_id"])
+        if not p.get("imo"):
+            cad, exato = C.buscar_navio(p.get("navio"))
+            if cad:
+                p["imo"] = cad["imo"]
+                ref.update({"imo": cad["imo"], "imoFonte": "cadastro" if exato else f"cadastro (grafia: {cad['navio']})"})
+                C.historico(ROBO, "IMO preenchido pelo cadastro de navios", cod,
+                            f"{p.get('navio')} → IMO {cad['imo']}" + ("" if exato else f" (no cadastro: {cad['navio']})"))
+        linha, motivo = casar(p, linhas)
         if motivo == "ambíguo":
             C.alerta("pendencia", "Navio aparece mais de uma vez na lista do Porto", processo=cod, navio=p["navio"],
                      detalhe="Informe a viagem ou o IMO no processo para o robô escolher a escala certa.",

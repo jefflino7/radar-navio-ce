@@ -56,7 +56,16 @@ button.k{background:#0a2540;color:#fff;border-color:#0a2540;font-weight:600}
 button.s{min-height:36px;font-size:14px;padding:0 12px}
 .bell{position:relative;background:transparent!important;color:#fff!important;border-color:#5d7c9c!important}
 .bell b{position:absolute;top:-6px;right:-6px;background:var(--pink);color:#fff;border-radius:99px;font-size:12px;padding:0 6px}
-.pr{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:14px}
+.pr{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.lr{display:grid;grid-template-columns:118px minmax(150px,1.3fr) minmax(170px,1.3fr) 150px 190px 150px 170px;gap:12px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.lr:last-child{border-bottom:0}.lr:hover{background:var(--soft)}
+.lr.hd{cursor:default;background:var(--soft);font-weight:700;color:var(--mute);font-size:13px;position:sticky;top:0;z-index:1}
+.lr .cod{font-weight:700;font-size:15px;white-space:nowrap}.lr .sm{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dots{display:flex;gap:3px}.dots i{flex:1;height:8px;border-radius:2px;background:#e3e9f0}.dots i.d{background:var(--orange)}.dots.ok i.d{background:var(--green)}
+.lr .w{color:#9a4a03;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:1100px){.lr{grid-template-columns:110px minmax(0,1fr) minmax(0,1fr) 140px}.lr .c5,.lr .c6,.lr.hd .c5,.lr.hd .c6{display:none}}
+@media(max-width:600px){.lr{grid-template-columns:minmax(0,1fr) auto}.lr>*:not(.c1):not(.c7){display:none}.lr.hd{display:none}}
 .proc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;cursor:pointer}
 .proc:hover{border-color:var(--blue)}
 .proc .hd{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
@@ -213,7 +222,7 @@ function demo(){
   {id:'MI260001',codigo:'MI-26/0001',idSigra:'1000001',importador:'TECIDOS TÉCNICOS EXEMPLO LTDA',cnpj:'00.000.000/0001-91',refCliente:'BL0000001',bl:'BL0000001',docCarga:'BL0000001',navio:'NAVIO EXEMPLO',viagem:'643W',imo:'9000000',ceMercante:'150000000000001',ceLocalizadaEm:N-3*D,conteineres:'ABCU1234560',localEmbarque:'CNSHA - Shanghai',recinto:'Recinto exemplo – Santos',terminalPorto:'DPW',dtEmbarque:N-43*D,etaInicial:N-2*D,etaAtual:N-2*D+11*H,etaFonte:'Sigraweb',dtChegadaBrasil:N-2*D+10*H,dtMarinhaMercante:N-D+16*H,dtRegistro:N-D+17*H,etaHistorico:[{de:N-4*D,para:N-2*D+11*H,fonte:'Porto de Santos',em:N-6*D}]},
   {id:'MI265901',codigo:'MI-26/5901',idSigra:'1840210',importador:'METALÚRGICA VALE SUL LTDA',cnpj:'11.222.333/0001-44',refCliente:'PO 4500139441',bl:'MEDUJ1234567',navio:'MSC AURORA',viagem:'NA605R',imo:'9000001',etaInicial:N+6*D,etaAtual:N+8*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-24*D,terminalPorto:'BTP',localEmbarque:'Ningbo',etaHistorico:[{de:N+6*D,para:N+8*D,fonte:'Porto de Santos',em:N-3*H}]},
   {id:'MI265902',codigo:'MI-26/5902',idSigra:'1840233',importador:'CERÂMICA PAULISTA S.A.',cnpj:'22.333.444/0001-55',refCliente:'Pedido 52430',bl:'HLCUSHA2611001',navio:'SANTOS EXPRESS',viagem:'2648W',imo:'9000002',etaInicial:N+4*D,etaAtual:N+4*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-30*D,terminalPorto:'Santos Brasil',localEmbarque:'Shanghai'},
-  {id:'MI265903',codigo:'MI-26/5903',idSigra:'1840301',importador:'QUÍMICA LITORAL LTDA',cnpj:'33.444.555/0001-66',refCliente:'IMP 029/2026',bl:'ONEYHAMF77210',navio:'ATLANTIC IPÊ',viagem:'051S',imo:'9000003',ceMercante:'152605300011223',ceLocalizadaEm:N-D,etaInicial:N+2*D,etaAtual:N+1.5*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-20*D,terminalPorto:'Ecoporto',localEmbarque:'Hamburgo'},
+  {id:'MI265903',codigo:'MI-26/5903',idSigra:'1840301',importador:'QUÍMICA LITORAL LTDA',cnpj:'33.444.555/0001-66',refCliente:'IMP 029/2026',bl:'ONEYHAMF77210',navio:'ATLANTIC IPÊ',viagem:'051S',imo:'9000003',ceMercante:'152605300011223',ceLocalizadaEm:N-D,etaInicial:N+2*D,etaAtual:N+1.5*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-20*D,terminalPorto:'Ecoporto',localEmbarque:'Hamburgo',semaforico:{previsaoEntrada:N+1.5*D+18*H,previsaoConfirmada:true,armazem:'ECOPORTO',lidoEm:N-20*6e4}},
   {id:'MI265904',codigo:'MI-26/5904',idSigra:'',importador:'TÊXTIL RIBEIRA LTDA',cnpj:'44.555.666/0001-77',refCliente:'CCL/EXP/103/26',bl:'',navio:'',viagem:'',etaInicial:null,etaAtual:null,dtEmbarque:null},
   {id:'MI265905',codigo:'MI-26/5905',idSigra:'1840377',importador:'AUTOMAÇÃO BRASIL IND.',cnpj:'55.666.777/0001-88',refCliente:'Order#135885',bl:'COSU6402215870',navio:'ORIENT BAHIA',viagem:'036W',imo:'9000004',etaInicial:N+16*D,etaAtual:N+16*D,etaFonte:'Sigraweb',dtEmbarque:N-14*D,localEmbarque:'Xangai'},
   {id:'MI265906',codigo:'MI-26/5906',idSigra:'1840390',importador:'METALÚRGICA VALE SUL LTDA',cnpj:'11.222.333/0001-44',refCliente:'PO 4500139217',bl:'MEDUJ1234590',navio:'MSC AURORA',viagem:'NA605R',imo:'9000001',etaInicial:N+6*D,etaAtual:N+8*D,etaFonte:'Porto de Santos – navios esperados',dtEmbarque:N-24*D,terminalPorto:'BTP',localEmbarque:'Ningbo'}
@@ -241,6 +250,13 @@ function demo(){
   {nome:'Robô Vigia',ok:true,mensagem:'2 novas pendências · 0 alertas antigos removidos',ultimaExecucao:N-11*6e4}
  ];
 }
+
+/* ---------------- cadastro de navios (dados/navios.json) ---------------- */
+let CAD=[],CADIDX=new Map();
+fetch('dados/navios.json').then(r=>r.ok?r.json():[]).then(l=>{CAD=l;CADIDX=new Map(l.map(n=>[norm(n.navio),n]));render()}).catch(()=>{});
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]}
+const cadCache=new Map();
+function cadNav(nome){const k=norm(nome);if(!k||!CAD.length)return null;if(cadCache.has(k))return cadCache.get(k);let r=CADIDX.get(k)||null;if(r)r={...r,exato:true};else{const c=CAD.filter(n=>lev(norm(n.navio),k)<=2);r=c.length===1?{...c[0],exato:false}:null}cadCache.set(k,r);return r}
 
 /* ---------------- regras ---------------- */
 const ETAPAS=['Embarcado','CE localizada','Chegada','Marinha Mercante','Presença de carga','DUIMP registrada'];
@@ -286,23 +302,35 @@ function liAlerta(a){
  const acao=etaPendente(a)?`<button class="b s p" data-aprovar="${esc(a.id)}">Aprovar</button>`:a.status!=='resolvido'?`<button class="b s" data-resolver="${esc(a.id)}">Resolver</button>`:'';
  return`<li>${icon(a)}<div><b>${esc(a.titulo)}</b>${a.status==='novo'?' <span class="pill p-orange">novo</span>':''}<div class="c"><a href="#" data-cod="${esc(a.processo)}">${esc(a.processo)}</a>${a.navio?' · '+esc(a.navio):''}${a.de&&a.para?` · ${fD(a.de)} → <b>${fD(a.para)}</b>`:''}</div><div class="c">${esc(a.detalhe)}</div></div><div style="text-align:right"><span class="note">${rel(a.criadoEm)}</span><br>${acao}</div></li>`;
 }
+function todosRobos(){
+ const extra=[];
+ for(const[nome,acao]of[['Script Sigraweb','sincronizou com o Sigraweb'],['Script Semafórico','sincronizou com o Semafórico']]){
+  const h=hist.filter(x=>x.acao===acao).sort((a,b)=>b.em-a.em)[0];
+  if(h)extra.push({nome,ok:true,mensagem:h.detalhe+(h.quem?' · '+h.quem.replace(/^Script [^(]+\(|\)$/g,''):''),ultimaExecucao:h.em,script:true});
+ }
+ return[...robos,...extra];
+}
 function roboCards(){
  const now=Date.now();
- return robos.length?`<ul class="list">${robos.map(r=>{const parado=now-(r.ultimaExecucao||0)>3*H;const ok=r.ok&&!parado;return`<li><span class="ico ${ok?'p-green':'p-pink'}">${ok?'✓':'!'}</span><div><b>${esc(r.nome)}</b><div class="c">${esc(r.mensagem)}</div></div><span class="note">${rel(r.ultimaExecucao)}</span></li>`}).join('')}</ul>`:'<p class="note">Os robôs ainda não rodaram.</p>';
+ const rr=todosRobos();
+ return rr.length?`<ul class="list">${rr.map(r=>{const parado=!r.script&&now-(r.ultimaExecucao||0)>3*H;const ok=r.ok&&!parado;return`<li><span class="ico ${ok?'p-green':'p-pink'}">${ok?'✓':'!'}</span><div><b>${esc(r.nome)}</b><div class="c">${esc(r.mensagem)}</div></div><span class="note">${rel(r.ultimaExecucao)}</span></li>`}).join('')}</ul>`:'<p class="note">Os robôs ainda não rodaram.</p>';
 }
 function cardProc(p){
  const e=etapa(p),al=alertasDe(p.codigo);
  const mud=p.etaInicial&&p.etaAtual&&Math.abs(p.etaAtual-p.etaInicial)>=H;
- const warn=al.find(a=>etaPendente(a))?'Previsão alterada. Conferência necessária.':al.find(a=>a.tipo==='ce'&&a.gravidade!=='ok')?'CE Mercante ainda não localizada.':al.find(a=>a.tipo==='pendencia')?al.find(a=>a.tipo==='pendencia').detalhe:'';
- return`<article class="proc" data-p="${esc(p.id)}">
-  <div class="hd"><div><div class="cod">${esc(p.codigo)}</div><div class="c">${esc(p.importador)}</div></div><span class="pill ${e.st[1]}">${e.st[0]}</span></div>
-  <div class="row" style="margin-top:8px"><span>Navio: <b>${esc(p.navio||'—')}</b>${p.viagem?' · '+esc(p.viagem):''}</span><span>CE: <b class="mono">${esc(p.ceMercante||'—')}</b></span></div>
-  <div class="row"><span>ETA inicial: <b>${fD(p.etaInicial)}</b></span><span style="color:${mud?'var(--orange)':'var(--green)'}">ETA atual: <b style="color:inherit">${fD(p.etaAtual)}</b></span></div>
-  <div class="bar"><i class="${e.pct===100?'ok':''}" style="width:${e.pct}%"></i></div>
-  <div class="steps">${ETAPAS.map((s,i)=>`<span class="${e.f[i]?'d':''}">${s}</span>`).join('')}</div>
-  ${warn?`<div class="warn">⚠ ${esc(warn)}</div>`:e.pct===100?'<div class="okline">✓ Dados conferidos pelos robôs.</div>':''}
- </article>`;
+ const warn=al.find(a=>etaPendente(a))?'Previsão alterada: conferir':al.find(a=>a.tipo==='ce'&&a.gravidade!=='ok')?'CE ainda não localizada':al.find(a=>a.tipo==='pendencia')?al.find(a=>a.tipo==='pendencia').titulo:p.cePendenteSigraweb?'CE falta no Sigraweb':'';
+ const imo=p.imo||(cadNav(p.navio)||{}).imo||'';
+ return`<div class="lr" data-p="${esc(p.id)}" title="${esc(ETAPAS.map((x,i)=>(e.f[i]?'✓ ':'○ ')+x).join('\n'))}">
+  <div class="c1"><div class="cod">${esc(p.codigo)}</div><div class="sm">${esc(p.refCliente||'')}</div></div>
+  <div class="c2"><div class="tx">${esc(p.importador)}</div>${warn?`<div class="w">⚠ ${esc(warn)}</div>`:''}</div>
+  <div class="c3"><div class="tx"><b>${esc(p.navio||'—')}</b>${p.viagem?' · '+esc(p.viagem):''}</div><div class="sm">${imo?'IMO '+esc(imo):'sem IMO'}${p.terminalPorto?' · '+esc(p.terminalPorto):''}</div></div>
+  <div class="c4 mono"><div class="tx">${esc(p.ceMercante||'—')}</div><div class="sm">CE Mercante</div></div>
+  <div class="c5"><div class="tx" style="color:${mud?'var(--orange)':'inherit'}"><b>${fD(p.etaAtual)}</b>${mud?` <span class="sm">(era ${fD(p.etaInicial)})</span>`:''}</div><div class="sm">${p.atracacao?'atracou '+fD(p.atracacao):p.chegadaBarra?'na barra '+fDH(p.chegadaBarra):p.etaAtual&&!p.dtChegadaBrasil?rel(p.etaAtual):p.dtChegadaBrasil?'chegou '+fD(p.dtChegadaBrasil):''}</div></div>
+  <div class="c6"><div class="dots ${e.pct===100?'ok':''}">${e.f.map(x=>`<i class="${x?'d':''}"></i>`).join('')}</div><div class="sm">${e.done}/6 etapas</div></div>
+  <div class="c7" style="text-align:right"><span class="pill ${e.st[1]}">${e.st[0]}</span></div>
+ </div>`;
 }
+const HEAD_PR='<div class="lr hd"><div class="c1">Processo</div><div class="c2">Importador</div><div class="c3">Navio / IMO</div><div class="c4">CE Mercante</div><div class="c5">ETA atual</div><div class="c6">Etapas</div><div class="c7" style="text-align:right">Situação</div></div>';
 function vPre(){
  const q=norm($('q').value),fc=$('fCli'),fn=$('fNav'),fp=$('fPrev').value,now=Date.now();
  const cli=[...new Set(procs.map(p=>p.importador))].sort(),nav=[...new Set(procs.map(p=>p.navio).filter(Boolean))].sort();
@@ -315,17 +343,28 @@ function vPre(){
   if(fp&&fp!=='passou'&&!(p.etaAtual&&p.etaAtual>=now-D&&p.etaAtual-now<=+fp*D))return false;
   return!q||norm([p.codigo,p.importador,p.navio,p.bl,p.ceMercante,p.refCliente,p.conteineres].join(' ')).includes(q)})
   .sort((a,b)=>(a.dtRegistro?1:0)-(b.dtRegistro?1:0)||(a.etaAtual||9e15)-(b.etaAtual||9e15));
- $('prList').innerHTML=rows.map(cardProc).join('')||'<p class="empty card">Nenhum processo com esses filtros.</p>';
+ $('prList').innerHTML=rows.length?HEAD_PR+rows.map(cardProc).join(''):'<p class="empty">Nenhum processo com esses filtros.</p>';
 }
 function vNavios(){
  const now=Date.now(),m=new Map();
- procs.filter(p=>p.navio&&!p.encerrado).forEach(p=>{const k=norm(p.navio)+'|'+norm(p.viagem);if(!m.has(k))m.set(k,{navio:p.navio,viagem:p.viagem,imo:p.imo,eta:p.etaAtual,fonte:p.etaFonte,terminal:p.terminalPorto||'',leitura:p.portoUltimaLeitura,chegou:p.dtChegadaBrasil||p.atracacao,procs:[]});const v=m.get(k);v.procs.push(p);if(p.imo)v.imo=p.imo});
+ procs.filter(p=>p.navio&&!p.encerrado).forEach(p=>{const k=norm(p.navio)+'|'+norm(p.viagem);if(!m.has(k))m.set(k,{sem:p.semaforico||null,barra:p.chegadaBarra,atr:p.atracacao,navio:p.navio,viagem:p.viagem,imo:p.imo,eta:p.etaAtual,fonte:p.etaFonte,terminal:p.terminalPorto||'',leitura:p.portoUltimaLeitura,chegou:p.dtChegadaBrasil||p.atracacao,procs:[]});const v=m.get(k);v.procs.push(p);if(p.imo)v.imo=p.imo});
+ for(const v of m.values())if(!v.imo){const c=cadNav(v.navio);if(c){v.imo=c.imo;v.imoCad=c}}
  const vs=[...m.values()].sort((a,b)=>(a.chegou?1:0)-(b.chegou?1:0)||(a.eta||9e15)-(b.eta||9e15));
  const lk=v=>v.imo?`<a href="https://www.vesselfinder.com/pt/vessels/details/${encodeURIComponent(v.imo)}" target="_blank" rel="noopener">VesselFinder</a> · <a href="https://www.marinetraffic.com/en/ais/details/ships/imo:${encodeURIComponent(v.imo)}" target="_blank" rel="noopener">MarineTraffic</a>`:`<a href="https://www.vesselfinder.com/pt/vessels?name=${encodeURIComponent(v.navio)}" target="_blank" rel="noopener">VesselFinder</a>`;
  $('v-navios').innerHTML=`<div class="card"><h2>Radar de Navios</h2><p class="note">ETA lido pelo Robô Porto de Santos na lista oficial de navios esperados. Chegada à barra e atracação podem ser confirmadas pelo Semafórico no detalhe do processo.</p>
- <div class="scroll"><table class="stack"><thead><tr><th>Navio / viagem</th><th>IMO</th><th>ETA</th><th>Terminal</th><th>Fonte</th><th>Processos</th><th>Acompanhar</th></tr></thead><tbody>
- ${vs.map(v=>`<tr><td><b>${esc(v.navio)}</b><div class="note">${esc(v.viagem||'—')}</div></td><td class="mono">${esc(v.imo||'—')}</td><td class="num">${v.chegou?'<span class="pill p-green">Chegou</span>':fDH(v.eta)+`<div class="note">${rel(v.eta)}</div>`}</td><td>${esc(v.terminal||'—')}</td><td class="note">${esc(v.fonte||'—')}${v.leitura?'<br>lido '+rel(v.leitura):''}</td><td>${v.procs.map(p=>`<a href="#" data-cod="${esc(p.codigo)}">${esc(p.codigo)}</a>`).join('<br>')}</td><td class="note">${lk(v)}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Nenhum navio informado nos processos.</td></tr>'}
+ <div class="scroll"><table class="stack"><thead><tr><th>Navio / viagem</th><th>IMO</th><th>ETA</th><th>Terminal</th><th>Fonte do ETA</th><th>Semafórico</th><th>Processos</th><th>Acompanhar</th></tr></thead><tbody>
+ ${vs.map(v=>`<tr><td><b>${esc(v.navio)}</b><div class="note">${esc(v.viagem||'—')}</div></td><td class="mono">${esc(v.imo||'—')}${v.imoCad?`<div class="note">${v.imoCad.exato?'do cadastro':'cadastro: '+esc(v.imoCad.navio)+' (grafia diferente)'}</div>`:''}</td><td class="num">${v.chegou?'<span class="pill p-green">Chegou</span>':fDH(v.eta)+`<div class="note">${rel(v.eta)}</div>`}</td><td>${esc(v.terminal||'—')}</td><td class="note">${esc(v.fonte||'—')}${v.leitura?'<br>lido '+rel(v.leitura):''}</td><td class="note">${semTxt(v)}</td><td>${v.procs.map(p=>`<a href="#" data-cod="${esc(p.codigo)}">${esc(p.codigo)}</a>`).join('<br>')}</td><td class="note">${lk(v)}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Nenhum navio informado nos processos.</td></tr>'}
  </tbody></table></div></div>`;
+}
+function semTxt(v){
+ const s=v.sem;if(!s&&!v.barra&&!v.atr)return'—';
+ const out=[];
+ if(v.atr)out.push('<span class="pill p-green">Atracado</span> '+fDH(v.atr)+(s&&s.armazem?' · '+esc(s.armazem):''));
+ else if(v.barra)out.push('<span class="pill p-blue">Na barra</span> '+fDH(v.barra));
+ if(s&&s.previsaoEntrada&&!v.atr){const dif=v.eta?Math.round((s.previsaoEntrada-v.eta)/H):0;out.push('Entrada prevista '+fDH(s.previsaoEntrada)+(s.previsaoConfirmada?' (confirmada)':'')+(Math.abs(dif)>=12?` <b style="color:var(--orange)">${dif>0?'+':''}${dif} h vs. Porto</b>`:''))}
+ else if(s&&s.esperadoEm&&!v.atr&&!v.barra){const dif=v.eta?Math.round((s.esperadoEm-v.eta)/D):0;out.push('Esperado '+fD(s.esperadoEm)+(Math.abs(dif)>=1?` <b style="color:var(--orange)">${dif>0?'+':''}${dif} d vs. Porto</b>`:''))}
+ if(s&&s.lidoEm)out.push('lido '+rel(s.lidoEm));
+ return out.join('<br>');
 }
 function vCE(){
  const now=Date.now(),ps=procs.filter(p=>!p.encerrado).sort((a,b)=>(a.ceMercante?1:0)-(b.ceMercante?1:0)||(a.etaAtual||9e15)-(b.etaAtual||9e15));
@@ -355,7 +394,7 @@ function vHist(){
  ${h.map(x=>`<tr><td class="num">${fDH(x.em)}</td><td>${x.tipoAutor==='robo'?'<span class="pill p-blue">robô</span> ':''}${esc(x.quem)}</td><td>${esc(x.acao)}</td><td>${x.processo?`<a href="#" data-cod="${esc(x.processo)}">${esc(x.processo)}</a>`:''}</td><td class="note">${esc(x.detalhe)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Sem registros.</td></tr>'}
  </tbody></table></div></div>`;
 }
-function robosBox(){const el=$('robosBox');if(el)el.innerHTML=robos.map(r=>`<div class="box" style="margin:0"><h3>${esc(r.nome)}</h3><p class="c" style="margin:0 0 6px">${esc(r.mensagem)}</p><span class="pill ${r.ok&&Date.now()-r.ultimaExecucao<3*H?'p-green':'p-pink'}">${r.ok?'ok':'falhou'} · ${rel(r.ultimaExecucao)}</span></div>`).join('')||'<p class="note">Ainda não rodaram.</p>'}
+function robosBox(){const el=$('robosBox');if(el)el.innerHTML=todosRobos().map(r=>`<div class="box" style="margin:0"><h3>${esc(r.nome)}</h3><p class="c" style="margin:0 0 6px">${esc(r.mensagem)}</p><span class="pill ${r.ok&&(r.script||Date.now()-r.ultimaExecucao<3*H)?'p-green':'p-pink'}">${r.ok?'ok':'falhou'} · ${rel(r.ultimaExecucao)}</span></div>`).join('')||'<p class="note">Ainda não rodaram.</p>'}
 function vDados(){
  if($('robosBox')){robosBox();return}
  $('v-dados').innerHTML=`<div class="card"><h2>Robôs</h2><div class="robos" id="robosBox"></div>

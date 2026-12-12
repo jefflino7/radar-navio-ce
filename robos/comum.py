@@ -107,3 +107,39 @@ def processos_ativos():
             continue
         out.append(p)
     return out
+
+
+# ---------- cadastro de navios (dados/navios.json: IMO, nome, bandeira) ----------
+_cad = None
+
+
+def _lev(a, b):
+    if abs(len(a) - len(b)) > 2:
+        return 9
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def buscar_navio(nome):
+    """Procura o navio no cadastro. Retorna (registro, exato) ou (None, False).
+    Aceita até 2 letras de diferença (ex.: ESPIRITO SANTOS EXPRESS × ESPIRITO SANTO EXPRESS) se houver um único candidato."""
+    global _cad
+    if _cad is None:
+        caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dados", "navios.json")
+        try:
+            _cad = json.load(open(caminho, encoding="utf-8"))
+        except Exception:
+            _cad = []
+    k = norm(nome)
+    if not k:
+        return None, False
+    for n in _cad:
+        if norm(n["navio"]) == k:
+            return n, True
+    cand = [n for n in _cad if _lev(norm(n["navio"]), k) <= 2]
+    return (cand[0], False) if len(cand) == 1 else (None, False)

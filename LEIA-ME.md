@@ -27,6 +27,8 @@ Telegram (opcional) ──── o mesmo robô do Radar do Canal avisa a equipe
 | `.github/workflows/robos.yml` | o agendamento dos robôs no GitHub |
 | `testes/teste_robos.py` | teste offline dos robôs (Firestore e Sigraweb simulados) |
 | `tampermonkey/sigraweb-radar-navio-ce.user.js` | script do Sigraweb ⇄ Radar |
+| `tampermonkey/semaforico-radar-navio-ce.user.js` | script do Semafórico ⇄ Radar |
+| `dados/navios.json` | cadastro de navios (IMO, nome, bandeira) |
 
 ## Passo a passo
 
@@ -56,6 +58,17 @@ Como os dois sistemas se alimentam:
 | CE diferente nos dois | pendência "CE diferente entre Sigraweb e Radar"; nada é sobrescrito |
 | Navio do Sigraweb diferente do Radar | pendência de possível transbordo; nada é sobrescrito |
 | Previsão de chegada | entra no Radar se ele ainda não tiver; depois quem acompanha é o Robô Porto de Santos, e a mudança só volta ao Sigraweb com aprovação |
+
+## Script do Semafórico (Tampermonkey)
+Instale também `https://jefflino7.github.io/radar-navio-ce/tampermonkey/semaforico-radar-navio-ce.user.js`. Depois entre no Semafórico do jeito de sempre: o login é seu, e o Chrome pode lembrar a senha. O script não guarda a senha do Semafórico.
+- O botão **⇄ Radar Navio/CE** (canto inferior direito) mostra **quantos acessos restam no mês**: verde, laranja a partir de 60% usados e vermelho a partir de 80%.
+- **Sincronizar agora** lê, numa única sessão, as telas Embarcações Esperadas, Previsão de Entrada (com hora e "Conf."), Chegada na Barra (últimos 15 dias) e Embarcações Atracadas. Depois cruza pelo IMO com os processos do Radar; quando falta o IMO, usa o cadastro de navios.
+- Só vale a escala a até 15 dias do ETA do processo, porque o mesmo navio faz várias viagens.
+- O que ele grava no processo: chegada à barra, atracação (com armazém) e a previsão de entrada. Se a previsão diferir 12 h ou mais do ETA do Porto, gera um alerta para aprovação, e o Sigraweb só é atualizado depois de aprovado.
+- No teste, as pesquisas não mudaram o contador ("Acesso 57 de 300"). Ele parece contar só os logins. Mantenha a aba aberta, com a opção "Sincronizar sozinho a cada 30 min".
+
+## Cadastro de navios
+`dados/navios.json` tem 364 navios (IMO, nome, bandeira), tirados da planilha Lista_de_Navios. O painel, o Robô Porto de Santos e o script do Semafórico usam esse cadastro para achar o IMO pelo nome, aceitando até 2 letras de diferença. Por exemplo, "ESPIRITO SANTOS EXPRESS" do Sigraweb vira IMO 9793923, que está no cadastro como "ESPIRITO SANTO EXPRESS".
 
 ## Usuários e perfis
 Só o administrador (`internacional@aduana.org`) vê a aba **Usuários**. Ali ele cadastra o colaborador (nome, e-mail, senha inicial e perfil), bloqueia ou libera o acesso e envia o e-mail de troca de senha. Os perfis são:
