@@ -15,7 +15,7 @@
 :root{color-scheme:light;--bg:#eef3f8;--panel:#fff;--line:#d5dfea;--ink:#0a2540;--mute:#526a85;--blue:#0b74c4;--orange:#d97706;--pink:#d92d63;--green:#15803d;--soft:#f5f8fc}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
-.wrap{max-width:1240px;margin:0 auto;padding:0 max(3vw,14px)}
+.wrap{max-width:none;margin:0;padding:0 max(2vw,14px)}
 header{background:#0a2540;color:#fff;padding-top:18px}
 .top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px}
@@ -37,7 +37,7 @@ h3{font-size:16px;margin:0 0 8px}
 .kpi b{display:block;font-size:clamp(28px,3vw,38px);font-weight:300;line-height:1.1}
 .kpi span{font-size:14px;color:var(--mute)}
 .kpi.warn b{color:var(--orange)}.kpi.err b{color:var(--pink)}
-.grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:18px}
 .note,.c{font-size:13px;color:var(--mute)}
 .pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;white-space:nowrap;background:#e8eef5;color:var(--ink)}
@@ -56,7 +56,7 @@ button.k{background:#0a2540;color:#fff;border-color:#0a2540;font-weight:600}
 button.s{min-height:36px;font-size:14px;padding:0 12px}
 .bell{position:relative;background:transparent!important;color:#fff!important;border-color:#5d7c9c!important}
 .bell b{position:absolute;top:-6px;right:-6px;background:var(--pink);color:#fff;border-radius:99px;font-size:12px;padding:0 6px}
-.pr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pr{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:14px}
 .proc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;cursor:pointer}
 .proc:hover{border-color:var(--blue)}
 .proc .hd{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
@@ -64,7 +64,7 @@ button.s{min-height:36px;font-size:14px;padding:0 12px}
 .bar{height:8px;background:#e8eef5;border-radius:99px;margin:12px 0 6px;overflow:hidden}
 .bar i{display:block;height:100%;border-radius:99px;background:var(--orange)}
 .bar i.ok{background:var(--green)}
-.steps{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);gap:4px}
+.steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));font-size:12px;line-height:1.25;color:var(--mute);gap:6px;text-align:center}.steps span:first-child{text-align:left}.steps span:last-child{text-align:right}
 .steps span.d{color:var(--ink);font-weight:700}
 .warn{color:#9a4a03;font-size:14px;margin-top:8px}
 .okline{color:var(--green);font-size:14px;margin-top:8px}
@@ -101,10 +101,10 @@ textarea{width:100%;min-height:120px;font-family:ui-monospace,monospace;font-siz
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0a2540;color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;display:none;z-index:40}
 #login{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;z-index:50;padding:16px}
 #login form{width:min(380px,100%);display:grid;gap:10px}
-.robos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.robos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
 .empty{padding:24px;text-align:center;color:var(--mute)}
 [hidden]{display:none!important}
-@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.pr,.robos{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.steps span:not(.d){display:none}.kpi:last-child{grid-column:1/-1}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.form{grid-template-columns:minmax(0,1fr)}.drawer dl{grid-template-columns:120px minmax(0,1fr)}
 table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
 </style>
