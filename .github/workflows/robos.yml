@@ -25,21 +25,29 @@ jobs:
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       - uses: actions/checkout@v4
+      - name: Verificar se a chave do Firebase foi cadastrada
+        if: env.FIREBASE_SA == ''
+        run: echo "::notice::Segredo FIREBASE_SA ainda não cadastrado — robôs não rodam (veja o LEIA-ME, passo 4)."
       - uses: actions/setup-python@v5
+        if: env.FIREBASE_SA != ''
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: robos/requirements.txt
-      - run: pip install -r robos/requirements.txt
+      - if: env.FIREBASE_SA != ''
+        run: pip install -r robos/requirements.txt
       - name: Robô Porto de Santos (ETA)
+        if: env.FIREBASE_SA != ''
         working-directory: robos
         run: python robo_porto_santos.py
         continue-on-error: true
       - name: Robô Sigraweb (leitura e gravação aprovada)
+        if: env.FIREBASE_SA != ''
         working-directory: robos
         run: python robo_sigraweb.py
         continue-on-error: true
       - name: Robô Vigia (pendências e auditoria)
+        if: env.FIREBASE_SA != ''
         working-directory: robos
         run: python robo_vigia.py
       - name: Manter o agendamento ativo (GitHub desliga após 60 dias sem atividade)
