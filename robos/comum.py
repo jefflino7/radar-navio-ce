@@ -10,7 +10,7 @@ import requests
 
 BRT = timezone(timedelta(hours=-3))
 
-# Coleções no Firestore (projeto aduana-sistemas)
+# Coleções no Firestore (projeto aduana-radar-navio)
 COL_PROC = "ra_processos"
 COL_NAVIOS = "ra_navios"
 COL_ALERTAS = "ra_alertas"

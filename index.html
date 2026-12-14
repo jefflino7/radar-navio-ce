@@ -495,9 +495,11 @@ document.addEventListener('submit',async e=>{
  if(e.target.id!=='fUsr')return;e.preventDefault();
  const f=new FormData(e.target),email=f.get('email').trim().toLowerCase(),senha=f.get('senha').trim(),res=$('usrRes');res.textContent='Cadastrando…';
  try{
-  if(MODE==='live'&&senha){
+  if(MODE==='live'){
    const sec=firebase.apps.find(a=>a.name==='cadastro')||firebase.initializeApp(window.FIREBASE_CONFIG,'cadastro');
-   try{await sec.auth().createUserWithEmailAndPassword(email,senha);await sec.auth().signOut()}
+   const provisoria=senha||Array.from(crypto.getRandomValues(new Uint8Array(18)),b=>'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%55]).join('');
+   try{await sec.auth().createUserWithEmailAndPassword(email,provisoria);await sec.auth().signOut();
+    if(!senha){await firebase.auth().sendPasswordResetEmail(email);res.textContent='Enviei para '+email+' o e-mail para ele criar a própria senha. '}}
    catch(err){if(err.code!=='auth/email-already-in-use')throw err;res.textContent='Este e-mail já tinha login; mantive a senha atual dele. '}
   }
   await setUsuario(email,{nome:f.get('nome').trim(),perfil:f.get('perfil'),ativo:true,criadoPor:user?.email||'demonstração',criadoEm:Date.now()});
@@ -679,10 +681,10 @@ function vUsuarios(){
  </tbody></table></div></div>
  <div class="card"><h2>Cadastrar colaborador</h2><form class="form" id="fUsr" style="grid-template-columns:minmax(0,1fr)">
   <label>Nome<input name="nome" required></label><label>E-mail<input name="email" type="email" required></label>
-  <label>Senha inicial (mín. 6 caracteres)<input name="senha" type="text" minlength="6" placeholder="deixe em branco se o e-mail já usa o Radar do Canal"></label>
+  <label>Senha inicial (mín. 6 caracteres)<input name="senha" type="text" minlength="6" placeholder="em branco: ele recebe um e-mail para criar a senha"></label>
   <label>Perfil<select name="perfil"><option value="operacional">Operacional — aprova ETA, resolve pendências, importa</option><option value="consulta">Consulta — só visualiza</option><option value="admin">Administrador</option></select></label>
   <button class="b p">Cadastrar</button><p class="note" id="usrRes"></p></form>
-  <p class="note">Se o colaborador já tem login no Radar do Canal, deixe a senha em branco: ele entra com a mesma senha. Para trocar a senha, use "Enviar troca de senha" — ele recebe um e-mail do Firebase.</p></div></div>`;
+  <p class="note">Recomendado: deixe a senha em branco. O colaborador recebe um e-mail do Firebase para criar a própria senha (ninguém mais fica sabendo). O login do Radar Navio é separado do Radar do Canal. Para trocar a senha depois, use "Enviar troca de senha".</p></div></div>`;
 }
 let resumoMostrado=false;
 function resumo(force){

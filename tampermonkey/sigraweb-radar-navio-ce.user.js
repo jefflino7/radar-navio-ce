@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.3.0
+// @version      1.4.0
 // @description  Robô: busca sozinho todos os processos marítimos (MI) em andamento até o registro da DUIMP no Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -22,8 +22,8 @@
   'use strict';
 
   // ---------- configuração (pública: a segurança vem do login e das regras do Firestore) ----------
-  const FB_KEY = 'AIzaSyBkOlsDWwD-9267DPRgv7j8uEuub41hAgk';
-  const FB_PROJ = 'aduana-sistemas';
+  const FB_KEY = 'AIzaSyCQ2cAMlUIt2c6Re9UZyI8KWBCca8FL9Hc';
+  const FB_PROJ = 'aduana-radar-navio';
   const FS = `https://firestore.googleapis.com/v1/projects/${FB_PROJ}/databases/(default)/documents`;
   const RADAR_URL = 'https://jefflino7.github.io/radar-navio-ce/';
   const INTERVALO_AUTO_MIN = 30;

@@ -10,19 +10,30 @@ GitHub Actions (servidor grátis, de hora em hora, das 6h às 23h — os 3 robô
    └─ Robô Vigia ──────────── pendências, CE atrasada, robôs parados, limpeza
         │
         ▼
-Firebase / Firestore (projeto aduana-sistemas, o mesmo do Radar do Canal)
+Firebase / Firestore (projeto próprio aduana-radar-navio, separado do Radar do Canal)
         │
         ▼
 Painel (GitHub Pages) ── colaboradores: alertas, pop-ups, aprovação, histórico
 Telegram (opcional) ──── o mesmo robô do Radar do Canal avisa a equipe
 ```
 
+## Organização no Firebase
+
+Conta Google: jl.sistemas.aduana. Um projeto Firebase por sistema, cada um com a sua cota gratuita diária (50 mil leituras, 20 mil gravações):
+
+| Projeto | Sistema |
+|---|---|
+| `aduana-sistemas` | Radar do Canal |
+| `aduana-radar-navio` | Radar Navio/CE Mercante (este repositório) |
+
+Firestore em São Paulo (southamerica-east1), login por e-mail/senha, domínio autorizado jefflino7.github.io.
+
 ## Arquivos
 | Arquivo | Para que serve |
 |---|---|
 | `index.html` | o painel |
 | `firebase-config.js` | colar o firebaseConfig (passo 2) |
-| `firestore-regras-adicionar.txt` | regras do banco (passo 3) |
+| `firestore.rules` | regras do banco (passo 3) |
 | `robos/` | os três robôs + `requirements.txt` |
 | `.github/workflows/robos.yml` | o agendamento dos robôs no GitHub |
 | `testes/teste_robos.py` | teste offline dos robôs (Firestore e Sigraweb simulados) |
@@ -34,7 +45,7 @@ Telegram (opcional) ──── o mesmo robô do Radar do Canal avisa a equipe
 
 1. **Repositório**: crie no GitHub o repositório **público** `radar-navio-ce` e suba todos os arquivos. Ele precisa ser público porque o Actions é ilimitado e grátis em repositório público. Nenhum dado de processo nem senha fica no código: os dados ficam no Firebase e as chaves ficam nos *Secrets*.
 2. **Firebase no painel**: em `firebase-config.js`, cole o mesmo firebaseConfig do Radar do Canal. O login é o mesmo dos seus sistemas.
-3. **Regras**: Firebase Console › Firestore › Regras › acrescente o conteúdo de `firestore-regras-adicionar.txt` › Publicar.
+3. **Regras**: Firebase Console (projeto aduana-radar-navio) › Firestore › Regras › cole o arquivo `firestore.rules` inteiro › Publicar.
 4. **Chave dos robôs**: Firebase Console › Configurações do projeto › Contas de serviço › *Gerar nova chave privada*. Abra o .json no Bloco de Notas e copie todo o texto. No GitHub: repositório › Settings › Secrets and variables › Actions › *New repository secret*, com nome `FIREBASE_SA` e o texto como valor. Depois apague o .json do computador.
 5. **Sigraweb (opcional, mas é o que liga a integração)**: peça ao administrador do Sigraweb a **api-key** e crie o secret `SIGRAWEB_API_KEY`. Deixe a gravação desligada nas primeiras semanas. Quando os testes estiverem bons, crie `SIGRAWEB_ESCRITA` com valor `1`.
 6. **Telegram (opcional)**: crie os secrets `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID` (podem ser os mesmos do Radar do Canal).
@@ -99,7 +110,7 @@ Só o administrador (`internacional@aduana.org`) vê a aba **Usuários**. Ali el
 - **Operacional:** aprova ETA, resolve pendências, importa processos e usa o script.
 - **Consulta:** só visualiza.
 
-Quem não está na lista não entra, mesmo que tenha login no Radar do Canal. As regras do Firestore (`firestore-regras-adicionar.txt`) garantem isso também fora do painel.
+Quem não está na lista não entra. O login é separado do Radar do Canal (projetos Firebase diferentes). As regras do Firestore (`firestore.rules`) garantem isso também fora do painel.
 
 ## Regras de segurança aplicadas
 - Nada é gravado no Sigraweb sem a aprovação de uma pessoa no painel; quem aprovou fica registrado.

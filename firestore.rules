@@ -1,9 +1,9 @@
-// Radar Navio/CE Mercante — regras com perfis de acesso.
-// Firebase Console > Firestore > Regras: cole este bloco DENTRO de
-// "match /databases/{database}/documents { ... }", SUBSTITUINDO os blocos ra_ colados antes.
-// Não apague as regras dos outros sistemas (radar_duimps, radar_config...).
+rules_version = '2';
+// Radar Navio/CE Mercante — projeto Firebase próprio: aduana-radar-navio
+// Firebase Console > Firestore > Regras: cole o arquivo inteiro e publique.
 // Os robôs usam a conta de serviço e não dependem destas regras.
-
+service cloud.firestore {
+  match /databases/{database}/documents {
     function raEmail() { return request.auth.token.email.lower(); }
     function raUsr() { return get(/databases/$(database)/documents/ra_usuarios/$(raEmail())).data; }
     function raAdmin() {
@@ -42,3 +42,5 @@
       allow read: if raLer();
       allow write: if raEditar();
     }
+  }
+}

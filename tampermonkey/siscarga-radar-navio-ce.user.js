@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Siscomex Carga ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.0.0
+// @version      1.1.0
 // @description  Consulta de CE Mercante por consignatário: preenche o CNPJ e o período, lê todas as páginas do resultado, cruza com os BLs do Radar e grava a CE (com situação e navio do manifesto). O captcha e o login com certificado continuam com o usuário.
 // @author       Jefferson Lino
 // @match        https://www4c.receita.fazenda.gov.br/carga-web/*
@@ -22,8 +22,8 @@
   if (window.top !== window.self) return;
 
   // ---------- configuração (pública: a segurança vem do login e das regras do Firestore) ----------
-  const FB_KEY = 'AIzaSyBkOlsDWwD-9267DPRgv7j8uEuub41hAgk';
-  const FB_PROJ = 'aduana-sistemas';
+  const FB_KEY = 'AIzaSyCQ2cAMlUIt2c6Re9UZyI8KWBCca8FL9Hc';
+  const FB_PROJ = 'aduana-radar-navio';
   const FS = `https://firestore.googleapis.com/v1/projects/${FB_PROJ}/databases/(default)/documents`;
   const RADAR_URL = 'https://jefflino7.github.io/radar-navio-ce/';
   const BASE = 'https://www4c.receita.fazenda.gov.br/carga-web/';
