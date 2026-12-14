@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Semafórico ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.3.0
+// @version      1.3.1
 // @description  Com o Semafórico aberto e logado, lê Esperadas, Previsão de Entrada, Chegada na Barra e Atracadas, cruza pelo IMO com os processos do Radar e atualiza barra, atracação e previsão. Mostra quantos acessos restam no mês.
 // @author       Jefferson Lino
 // @match        http://sistema.semaforico.com.br/Semaforico/*
@@ -25,6 +25,8 @@
 
   const FB_KEY = 'AIzaSyCQ2cAMlUIt2c6Re9UZyI8KWBCca8FL9Hc';
   const FB_PROJ = 'aduana-radar-navio';
+  // banco trocado (projeto Firebase novo): o login antigo não vale mais, pede de novo
+  if (GM_getValue('radar_proj') !== FB_PROJ) { GM_deleteValue('radar_refresh'); GM_setValue('radar_proj', FB_PROJ); }
   const FS = `https://firestore.googleapis.com/v1/projects/${FB_PROJ}/databases/(default)/documents`;
   const CADASTRO = 'https://jefflino7.github.io/radar-navio-ce/dados/navios.json';
   const RADAR_URL = 'https://jefflino7.github.io/radar-navio-ce/';
