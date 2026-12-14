@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Siscomex Carga ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.1.2
+// @version      1.2.0
 // @description  Consulta de CE Mercante por consignatário: preenche o CNPJ e o período, lê todas as páginas do resultado, cruza com os BLs do Radar e grava a CE (com situação e navio do manifesto). O captcha e o login com certificado continuam com o usuário.
 // @author       Jefferson Lino
 // @match        https://www4c.receita.fazenda.gov.br/carga-web/*
@@ -140,12 +140,21 @@
   }
   const blDe = p => blValido(p.bl) || blValido(p.docCarga);
   // fila do dia: tem BL e CNPJ, não tem CE, chega em até N dias (ou sem previsão) e ainda não foi consultado hoje
+  // CNPJs em que o usuário deste computador não tem autorização no Siscomex Carga: ficam fora da fila por 7 dias
+  const DIAS_PULO = 7;
+  function pulados() {
+    const o = GM_getValue('sc_pular') || {}, lim = Date.now() - DIAS_PULO * 86400000;
+    for (const k of Object.keys(o)) if (!o[k] || o[k].em < lim) delete o[k];
+    return o;
+  }
+  function pular(a) { const o = pulados(); o[a.cnpj] = { em: Date.now(), importador: a.importador || '' }; GM_setValue('sc_pular', o); }
   function montarFila(procs) {
     const lim = Date.now() + DIAS_CHEGADA * 86400000, h = hoje();
     const pend = procs.filter(p => !ceValida(p.ceMercante) && blDe(p) && soDig(p.cnpj).length === 14 &&
       (!p.etaAtual || p.etaAtual <= lim) && !(p.ceConsultadoEm && new Date(p.ceConsultadoEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) === h));
     const g = {};
     for (const p of pend) { const c = soDig(p.cnpj); (g[c] = g[c] || { cnpj: c, importador: p.importador || '', procs: [] }).procs.push(p); }
+    const pul = pulados(); Object.keys(pul).forEach(c => delete g[c]);
     return Object.values(g).sort((a, b) => Math.min(...a.procs.map(p => p.etaAtual || 9e15)) - Math.min(...b.procs.map(p => p.etaAtual || 9e15)));
   }
   function periodo(grupo) {
@@ -279,9 +288,12 @@
            <button class="b" id="rnsc-prox">Próximo importador ▶</button>
            <ul>${fila.slice(0, 12).map(g => `<li><b>${esc(g.importador || cnpjFmt(g.cnpj))}</b> — ${g.procs.length} proc.: ${esc(g.procs.map(p => p.codigo).join(', '))}</li>`).join('')}</ul>`
         : '<p class="big ok">Tudo consultado hoje ✓</p><p class="nt">Nenhum processo com BL e sem CE chegando nos próximos ' + DIAS_CHEGADA + ' dias.</p>';
+      const pul = Object.entries(pulados());
+      if (pul.length) html += `<p class="nt">Fora da fila (sem autorização no Siscomex Carga para o seu usuário): ${pul.map(([c, x]) => esc(x.importador || cnpjFmt(c))).join(', ')} · <a href="#" id="rnsc-limp">voltar todos para a fila</a></p>`;
       html += `<p class="nt">Conectado como ${esc(GM_getValue('radar_email') || '')} · <a href="${RADAR_URL}" target="_blank" rel="noopener">Abrir o Radar</a> · <a href="#" id="rnsc-atu">Atualizar fila</a> · <a href="#" id="rnsc-sair">Sair</a></p>`;
       pn.querySelector('#rnsc-res').innerHTML = html;
       const bp = pn.querySelector('#rnsc-prox'); if (bp) bp.onclick = () => proximo(fila[0]);
+      const lp = pn.querySelector('#rnsc-limp'); if (lp) lp.onclick = e => { e.preventDefault(); GM_deleteValue('sc_pular'); tela(); };
       pn.querySelector('#rnsc-atu').onclick = e => { e.preventDefault(); GM_deleteValue('sc_cache'); tela(); };
       pn.querySelector('#rnsc-sair').onclick = e => { e.preventDefault(); GM_deleteValue('radar_refresh'); idToken = null; tela(); };
       if (atual && !fila.find(g => g.cnpj === atual.cnpj)) GM_deleteValue('sc_atual');
@@ -337,7 +349,23 @@
     r.innerHTML = `<p class="er">Erro ${esc(s || '')}: ${s === 403 ? 'seu usuário não tem permissão de edição no Radar.' : s === 429 ? 'cota diária gratuita do Firebase esgotada; tente depois das 5h.' : 'não consegui concluir. Tente de novo.'}</p>`;
   }
 
+  // "Usuário não autorizado para esta transação": pula este CNPJ e já preenche o próximo
+  async function naoAutorizado() {
+    const a = GM_getValue('sc_atual'); if (!a) return false;
+    pular(a); GM_deleteValue('sc_atual');
+    box.classList.add('open');
+    const aviso = `<p class="at">⏭ ${esc(a.importador || cnpjFmt(a.cnpj))} pulado: o Siscomex Carga não autoriza o seu usuário a consultar este CNPJ.</p>`;
+    try {
+      const fila = montarFila(await processosRadar());
+      if (fila.length) { proximo(fila[0]); const r = pn.querySelector('#rnsc-res'); if (r) r.insertAdjacentHTML('beforebegin', aviso); }
+      else tela(aviso);
+    } catch (e) { tela(aviso); }
+    return true;
+  }
+  const textoNaoAutorizado = () => /n[aã]o autorizado para esta transa[cç][aã]o/i.test(document.body.innerText || document.body.textContent || '');
+
   // ---------- início ----------
   if (formRes(document)) processarResultado();
+  else if (formConsulta() && textoNaoAutorizado() && GM_getValue('sc_atual')) naoAutorizado();
   else if (formConsulta() && GM_getValue('sc_atual')) preencher();
 })();
