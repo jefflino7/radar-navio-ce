@@ -60,6 +60,19 @@ Como os dois sistemas se alimentam:
 | Navio do Sigraweb diferente do Radar | pendência de possível transbordo; nada é sobrescrito |
 | Previsão de chegada | entra no Radar se ele ainda não tiver; depois quem acompanha é o Robô Porto de Santos, e a mudança só volta ao Sigraweb com aprovação |
 
+## Script do Siscomex Carga (consulta de CE por consignatário)
+
+Instale: https://jefflino7.github.io/radar-navio-ce/tampermonkey/siscarga-radar-navio-ce.user.js
+
+Para quem tem o certificado digital, numa ronda rápida de manhã:
+1. Entre no Siscomex Carga com o certificado. No canto inferior direito aparece o botão **🔎 CE → Radar** (no primeiro uso, entre com o login do Radar).
+2. O painel mostra a fila do dia: importadores com processos que **têm BL, não têm CE e chegam em até 15 dias** (ou sem previsão). Processo já consultado hoje não volta para a fila.
+3. Clique em **Próximo importador ▶**: o script abre a Consulta de Carga por Consignatário e preenche CNPJ e período.
+4. Resolva o captcha e clique em **Consultar**. O script lê todas as páginas, cruza os BLs com o Radar e grava a CE, a situação (MANIFESTADA, ATRACADA…) e o navio do manifesto com IMO. Cria o alerta "CE localizada" (vai para o Telegram) e manda para Pendências o que não bate (CE diferente, navio do manifesto diferente = possível transbordo).
+5. Clique de novo em **Próximo importador ▶** até aparecer "Tudo consultado hoje ✓".
+
+A CE segue para o Sigraweb pelo fluxo normal ("Falta no Sigraweb"). Login com certificado e captcha continuam manuais (exigência da Receita), mas passam a ser um por importador, não um por processo.
+
 ## Script do Semafórico (Tampermonkey)
 Instale também `https://jefflino7.github.io/radar-navio-ce/tampermonkey/semaforico-radar-navio-ce.user.js`. Depois entre no Semafórico do jeito de sempre: o login é seu, e o Chrome pode lembrar a senha. O script não guarda a senha do Semafórico.
 - O botão **⇄ Radar Navio/CE** (canto inferior direito) mostra **quantos acessos restam no mês**: verde, laranja a partir de 60% usados e vermelho a partir de 80%.
