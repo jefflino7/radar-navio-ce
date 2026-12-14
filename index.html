@@ -705,7 +705,7 @@ function render(){
  VIEWS[v]();
  bell();resumo();popup();
  if(openId&&$('drawer').classList.contains('open'))openProc(openId);
- if(MODE==='live'){const on=robos.some(r=>Date.now()-r.ultimaExecucao<45*6e4);$('dot').classList.toggle('off',!on);$('modo').textContent=on?'Robôs ativos':'Robôs sem rodar há mais de 45 min'}
+ if(MODE==='live'){const on=robos.some(r=>Date.now()-r.ultimaExecucao<90*6e4);const h=+new Intl.DateTimeFormat('pt-BR',{hour:'numeric',hourCycle:'h23',timeZone:'America/Sao_Paulo'}).format(new Date());const pausa=!on&&(h>=23||h<7);const d=$('dot');d.classList.toggle('off',!on&&!pausa);d.style.background=pausa?'#9aa5b1':'';$('modo').textContent=on?'Robôs ativos':pausa?'Robôs em pausa — voltam às 6h':'Robôs sem rodar há mais de 90 min'}
 }
 window.addEventListener('hashchange',()=>{$('drawer').classList.remove('open');openId=null;render();window.scrollTo(0,0)});
 
