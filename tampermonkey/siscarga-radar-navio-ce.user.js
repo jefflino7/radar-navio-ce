@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Siscomex Carga ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.2.0
+// @version      1.3.0
 // @description  Consulta de CE Mercante por consignatário: preenche o CNPJ e o período, lê todas as páginas do resultado, cruza com os BLs do Radar e grava a CE (com situação e navio do manifesto). O captcha e o login com certificado continuam com o usuário.
 // @author       Jefferson Lino
 // @match        https://www4c.receita.fazenda.gov.br/carga-web/*
@@ -362,10 +362,30 @@
     } catch (e) { tela(aviso); }
     return true;
   }
+  // "Não foi encontrado registro com o critério informado": consulta válida, nenhuma CE neste CNPJ/período
+  async function semRegistro() {
+    const a = GM_getValue('sc_atual'); if (!a) return;
+    GM_deleteValue('sc_atual'); box.classList.add('open');
+    let aviso;
+    try {
+      const agora = Date.now(), quem = 'Script Siscomex Carga (' + (GM_getValue('radar_email') || '') + ')';
+      const procs = montarFila(await processosRadar(true)).find(g => g.cnpj === a.cnpj);
+      const lista = procs ? procs.procs : [];
+      const writes = lista.map(p => wUpd('ra_processos', p.id, { ceConsultadoEm: agora, ceConsultaResultado: 'nenhuma CE neste CNPJ no período ' + a.de + ' a ' + a.ate, atualizadoEm: agora, atualizadoPor: quem }));
+      writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', acao: 'consultou o Siscomex Carga', processo: '', detalhe: `CNPJ ${cnpjFmt(a.cnpj)} · nenhuma CE no período ${a.de} a ${a.ate}`, em: agora }));
+      await gravar(writes); GM_deleteValue('sc_cache');
+      aviso = `<p class="at">○ ${esc(a.importador || cnpjFmt(a.cnpj))}: nenhuma CE neste CNPJ no período. ${lista.length ? esc(lista.map(p => p.codigo).join(', ')) + ' volta(m) para a fila amanhã.' : ''}</p><p class="nt">Pode ainda não estar manifestado, estar à ordem ou em outro CNPJ (filial/matriz).</p>`;
+      const fila = montarFila(await processosRadar());
+      if (fila.length) { proximo(fila[0]); const r = pn.querySelector('#rnsc-res'); if (r) r.insertAdjacentHTML('beforebegin', aviso); }
+      else tela(aviso);
+    } catch (e) { GM_setValue('sc_atual', a); tratarErro(e); }
+  }
+  const textoSemRegistro = () => /n[aã]o foi encontrado registro com o crit[eé]rio informado/i.test(document.body.innerText || document.body.textContent || '');
   const textoNaoAutorizado = () => /n[aã]o autorizado para esta transa[cç][aã]o/i.test(document.body.innerText || document.body.textContent || '');
 
   // ---------- início ----------
   if (formRes(document)) processarResultado();
   else if (formConsulta() && textoNaoAutorizado() && GM_getValue('sc_atual')) naoAutorizado();
+  else if (formConsulta() && textoSemRegistro() && GM_getValue('sc_atual')) semRegistro();
   else if (formConsulta() && GM_getValue('sc_atual')) preencher();
 })();
