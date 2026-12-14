@@ -175,3 +175,17 @@ RV.executar(); RV.executar()
 assert sum("chegou à barra" in t for t in enviados) == 1, enviados
 print("OK  Telegram avisou o alerta do script uma vez:", [t.splitlines()[0] for t in enviados][:3])
 print("TODOS OS TESTES PASSARAM")
+
+# rodar_todos: a lista de processos é lida uma vez só e o cache recebe as gravações
+import importlib
+C.CACHE_ATIVOS = True; C._ativos = None
+leituras = {"n": 0}
+orig = fake.collection(C.COL_PROC).stream
+def contar():
+    leituras["n"] += 1
+    return orig()
+fake.collection(C.COL_PROC).stream = contar
+a1 = C.processos_ativos(); a2 = C.processos_ativos()
+assert leituras["n"] == 1 and a1 is a2
+C.CACHE_ATIVOS = False; C._ativos = None
+print("OK  rodar_todos lê os processos uma vez só")

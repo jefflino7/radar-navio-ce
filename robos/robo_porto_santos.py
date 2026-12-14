@@ -160,6 +160,7 @@ def executar(html=None):
                             chave=f"saiu-{cod}-{p.get('navio')}"):
                     C.historico(ROBO, "navio saiu da lista de esperados", cod, p["navio"])
                 ref.update({"vistoNoPorto": False})
+                p["vistoNoPorto"] = False
             continue
         achados += 1
         upd = {"vistoNoPorto": True, "portoUltimaLeitura": agora, "terminalPorto": linha["terminal"],
@@ -197,6 +198,7 @@ def executar(html=None):
                      detalhe=f"ETA {C.fmt(eta)} · {linha['terminal'] or ''}", chave=f"48h-{cod}-{p['navio']}", gravidade="info")
             upd["alertado48h"] = True
         ref.update(upd)
+        p.update(upd)
         db.collection(C.COL_NAVIOS).document(C.norm(linha["navio"]) + "-" + C.norm(linha["viagem"] or "X")).set(
             {**linha, "atualizadoEm": agora}, merge=True)
     C.status_robo(ROBO, True, f"{len(linhas)} navios na lista · {achados} processos encontrados · {mudancas} mudanças de ETA")

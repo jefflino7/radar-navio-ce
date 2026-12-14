@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.2.0
-// @description  Lê os processos marítimos do Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
+// @version      1.3.0
+// @description  Robô: busca sozinho todos os processos marítimos (MI) em andamento até o registro da DUIMP no Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
 // @grant        GM_xmlhttpRequest
@@ -27,6 +27,12 @@
   const FS = `https://firestore.googleapis.com/v1/projects/${FB_PROJ}/databases/(default)/documents`;
   const RADAR_URL = 'https://jefflino7.github.io/radar-navio-ce/';
   const INTERVALO_AUTO_MIN = 30;
+  const PERIODO_LISTA = 'Ultimos 6 meses';      // processos criados nesse período
+  const COMPLETA_A_CADA_H = 20;                 // uma varredura completa por dia; nas outras, só o que mudou
+  const REGISTRADO = ['Registrado', 'RegistradoOutroSistema'];
+  // fora do Radar: DUIMP/DI registrada, ou já desembaraçado/parametrizado/entregue (registro não atualizado no Sigraweb)
+  const finalizado = it => REGISTRADO.includes(it.opStatusRegistro) || /desembara|entreg/i.test(it.status || '') ||
+    /parametriz|desembara|sa[ií]da de carga|entregue|solicitado fechamento/i.test(it.ultimoEvento || '');
   const W = unsafeWindow;
 
   // ---------- utilidades ----------
@@ -121,6 +127,30 @@
     return sc ? sc.lista : null;
   }
   const ehMaritimo = it => /^MI/i.test(it.codigo || '') || (it.modal && /mar/i.test(it.modal.nome || ''));
+  // lista de processos do Sigraweb, da alteração mais recente para a mais antiga; para quando chegar em `desde`
+  async function listarSigraweb(empId, desde, aoAvancar) {
+    const http = ng().get('$http'); const out = [];
+    for (let pg = 0; pg < 80; pg++) {
+      aoAvancar && aoAvancar(`Lendo a lista do Sigraweb (página ${pg + 1})…`);
+      const r = await http.post(W.options.api.base_url + `/empresa/${empId}/importacao/relatorios/preview?pagina=${pg}`,
+        [{ campo: 'dtCriacao', operacao: PERIODO_LISTA, valores: [] }, { campo: 'dtModificacao', operacao: 'ordem', valores: ['decrescente'] }]);
+      const c = (r.data && r.data.content) || [];
+      let fim = c.length < 50;
+      for (const it of c) { if (desde && (ms(it.dtModificacao) || 0) < desde) { fim = true; break; } out.push(it); }
+      if (fim) break;
+      await sleep(250);
+    }
+    return out;
+  }
+  async function idsAtivosNoRadar() {   // só na varredura completa
+    const ids = new Set(); let tk = '';
+    do {
+      const r = await gm('GET', `${FS}/ra_processos?pageSize=300&mask.fieldPaths=encerrado${tk ? '&pageToken=' + encodeURIComponent(tk) : ''}`, null, { Authorization: 'Bearer ' + await token() });
+      for (const d of (r && r.documents) || []) { const enc = d.fields && d.fields.encerrado && d.fields.encerrado.booleanValue; if (!enc) ids.add(d.name.split('/').pop()); }
+      tk = r && r.nextPageToken;
+    } while (tk);
+    return ids;
+  }
   async function lerProcesso(empId, id) {
     const http = ng().get('$http');
     const r = await http.get(W.options.api.base_url + `/empresa/${empId}/importacao/${id}`);
@@ -167,8 +197,8 @@
     if (ceSg && !ceRa) {
       d.ceMercante = ceSg; d.ceLocalizadaEm = agora; d.cePendenteSigraweb = false;
       rel.ceTrazidas.push(cod);
-      rel.alertas.push({ chave: `ce-${cod}-${ceSg}`, a: { tipo: 'ce', titulo: 'CE Mercante localizada', processo: cod, navio, detalhe: `CE ${ceSg} preenchida no Sigraweb`, gravidade: 'ok' } });
-      rel.hist.push({ acao: 'CE Mercante localizada (Sigraweb → Radar)', processo: cod, detalhe: ceSg });
+      if (ex) rel.alertas.push({ chave: `ce-${cod}-${ceSg}`, a: { tipo: 'ce', titulo: 'CE Mercante localizada', processo: cod, navio, detalhe: `CE ${ceSg} preenchida no Sigraweb`, gravidade: 'ok' } });
+      if (ex) rel.hist.push({ acao: 'CE Mercante localizada (Sigraweb → Radar)', processo: cod, detalhe: ceSg });
     } else if (ceRa && !ceSg) {
       d.cePendenteSigraweb = true;
       rel.ceFaltaSigraweb.push({ cod, ce: ceRa, id: p.id });
@@ -179,9 +209,9 @@
     writes.push(wUpd('ra_processos', id, d));
   }
 
-  async function sincronizar(processos, aoAvancar) {
+  async function sincronizar(processos, aoAvancar, registrados) {
     const agora = Date.now();
-    const rel = { lidos: 0, novos: [], ceTrazidas: [], ceFaltaSigraweb: [], alertas: [], hist: [], erros: [] };
+    const rel = { lidos: 0, novos: [], ceTrazidas: [], ceFaltaSigraweb: [], alertas: [], hist: [], erros: [], saiu: [] };
     const nomes = processos.map(p => nome('ra_processos', norm(p.codigo)));
     const exist = await lerDocs(nomes);
     const writes = [];
@@ -192,11 +222,18 @@
       const ja = await lerDocs(ids.map(i => nome('ra_alertas', i)));
       rel.alertas.forEach((x, i) => { if (!ja[nome('ra_alertas', ids[i])]) writes.push(wNovo('ra_alertas', ids[i], { ...x.a, requerAprovacao: false, aprovado: null, aplicado: false, status: 'novo', criadoEm: agora, de: null, para: null, fonte: 'Sigraweb' })); });
     }
+    // DUIMP registrada: o processo sai do Radar
+    for (const it of registrados || []) {
+      const cod = String(it.codigo || '').toUpperCase();
+      writes.push(wUpd('ra_processos', norm(cod), { encerrado: true, encerradoMotivo: REGISTRADO.includes(it.opStatusRegistro) ? 'DUIMP registrada' : 'Desembaraçado/entregue no Sigraweb', encerradoEm: agora, dtRegistro: ms(it.dtUltimoEnvioDuimp) || agora }));
+      rel.saiu.push(cod); rel.hist.push({ acao: 'DUIMP registrada — processo saiu do Radar', processo: cod, detalhe: '' });
+    }
+    if (rel.novos.length > 20) rel.hist = rel.hist.filter(h => h.acao !== 'processo trazido do Sigraweb');
     const quem = 'Script Sigraweb (' + (GM_getValue('radar_email') || '') + ')';
     rel.hist.forEach(h => writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', ...h, em: agora })));
-    writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', acao: 'sincronizou com o Sigraweb', processo: '', detalhe: `${rel.lidos} processos · ${rel.novos.length} novos · ${rel.ceTrazidas.length} CE trazidas`, em: agora }));
+    writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', acao: 'sincronizou com o Sigraweb', processo: '', detalhe: `${rel.lidos} processos · ${rel.novos.length} novos · ${rel.ceTrazidas.length} CE trazidas · ${rel.saiu.length} saíram (DUIMP registrada)`, em: agora }));
     aoAvancar && aoAvancar('Gravando no Radar…');
-    await gravar(writes);
+    if (writes.length) await gravar(writes);
     GM_setValue('radar_ultima', agora);
     return rel;
   }
@@ -230,26 +267,26 @@
       };
       return;
     }
-    const naLista = !!listaDaTela();
+    const naLista = false;
     const m = location.hash.match(/#\/importacao\/(\d+)/);
     const auto = GM_getValue('radar_auto', false);
     pn.innerHTML = `<h3>Radar Navio/CE Mercante</h3><p class="nt">Conectado como ${esc(GM_getValue('radar_email') || '')} · última sincronização ${fmt(GM_getValue('radar_ultima'))}</p>
-      ${naLista ? '<button class="b" id="rnce-sl">Sincronizar processos marítimos desta lista</button>' : ''}
+      <button class="b" id="rnce-st">Sincronizar agora — todos os MI em andamento</button>
+      <p class="nt">Traz os processos marítimos até o registro da DUIMP. Registrou a DUIMP, o processo sai do Radar.</p>
       ${m ? '<button class="b" id="rnce-sp">Sincronizar este processo</button>' : ''}
-      ${!naLista && !m ? '<p class="nt">Abra Importação › Processos (lista) ou um processo marítimo para sincronizar.</p>' : ''}
-      <label class="ck"><input type="checkbox" id="rnce-auto" ${auto ? 'checked' : ''}> Sincronizar sozinho a cada ${INTERVALO_AUTO_MIN} min enquanto a lista estiver aberta</label>
+      <label class="ck"><input type="checkbox" id="rnce-auto" ${auto ? 'checked' : ''}> Robô ligado: sincronizar sozinho a cada ${INTERVALO_AUTO_MIN} min (com o Sigraweb aberto em qualquer tela)</label>
       <div id="rnce-res">${msg || (ultimo ? resumo(ultimo) : '')}</div>
       <p class="nt"><a href="${RADAR_URL}" target="_blank" rel="noopener">Abrir o Radar</a> · <a href="#" id="rnce-sair">Sair do Radar</a></p>`;
     pn.querySelector('#rnce-auto').onchange = e => GM_setValue('radar_auto', e.target.checked);
     pn.querySelector('#rnce-sair').onclick = e => { e.preventDefault(); GM_deleteValue('radar_refresh'); idToken = null; tela(); };
-    if (naLista) pn.querySelector('#rnce-sl').onclick = () => rodarLista();
+    pn.querySelector('#rnce-st').onclick = () => rodarTudo(false, true);
     if (m) pn.querySelector('#rnce-sp').onclick = () => rodarProcesso(m[1]);
     pn.querySelectorAll('[data-cecopy]').forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.cecopy));
     pn.querySelectorAll('[data-cefill]').forEach(b => b.onclick = () => preencherCe(b.dataset.cefill));
   }
   function resumo(r) {
     const falta = r.ceFaltaSigraweb.map(x => `<li>${esc(x.cod)} — CE <b>${esc(x.ce)}</b> <button class="b b2" data-cecopy="${esc(x.ce)}">Copiar</button>${location.hash.includes('/' + x.id) ? ` <button class="b" data-cefill="${esc(x.ce)}">Pôr no campo CE</button>` : ` <a href="#/importacao/${esc(x.id)}">abrir</a>`}</li>`).join('');
-    return `<p class="ok">✓ ${r.lidos} processos sincronizados · ${r.novos.length} novos no Radar · ${r.ceTrazidas.length} CE trazidas do Sigraweb · ${r.alertas.length} avisos</p>
+    return `<p class="ok">✓ ${r.lidos} processos sincronizados · ${r.novos.length} novos no Radar · ${r.ceTrazidas.length} CE trazidas do Sigraweb · ${(r.saiu || []).length} saíram (DUIMP registrada) · ${r.alertas.length} avisos</p>
       ${falta ? `<p><b>CE que estão no Radar e faltam no Sigraweb:</b></p><ul>${falta}</ul><p class="nt">O Robô Sigraweb grava sozinho quando a api-key estiver ligada. Até lá, use "Pôr no campo CE" na aba Transporte e carga e salve.</p>` : ''}
       ${r.erros.length ? `<p class="er">Falharam: ${esc(r.erros.join(', '))}</p>` : ''}`;
   }
@@ -268,6 +305,40 @@
       ultimo = await sincronizar(procs, prog); ultimo.erros = erros;
       if (!silencioso || box.classList.contains('open')) tela();
     } catch (e) { tratarErro(e); }
+  }
+  async function rodarTudo(silencioso, forcarCompleta) {
+    const trava = GM_getValue('radar_trava') || 0;
+    if (Date.now() - trava < 15 * 60000) { if (!silencioso) tela('<p class="nt">Já tem uma sincronização em andamento (outra aba). Aguarde.</p>'); return; }
+    GM_setValue('radar_trava', Date.now());
+    const inicio = Date.now();
+    try {
+      const emp = GM_getValue('sig_emp') || 106827;
+      const ultFull = GM_getValue('radar_ultima_full') || 0, ultInc = GM_getValue('radar_ultima_inc') || 0;
+      const completa = forcarCompleta || !ultFull || !ultInc || inicio - ultFull > COMPLETA_A_CADA_H * 3600000;
+      const itens = (await listarSigraweb(emp, completa ? 0 : ultInc - 10 * 60000, prog)).filter(ehMaritimo);
+      const pend = itens.filter(it => !finalizado(it));
+      let reg = itens.filter(finalizado);
+      if (reg.length) {   // só os que ainda estão ativos no Radar
+        prog('Conferindo processos registrados…');
+        if (completa) { const ativos = await idsAtivosNoRadar(); reg = reg.filter(it => ativos.has(norm(it.codigo))); }
+        else { const ex = await lerDocs(reg.map(it => nome('ra_processos', norm(it.codigo)))); reg = reg.filter(it => { const d = ex[nome('ra_processos', norm(it.codigo))]; return d && !d.encerrado; }); }
+      }
+      const procs = [], erros = [];
+      for (let i = 0; i < pend.length; i++) {
+        const it = pend[i]; prog(`Lendo ${it.codigo} (${i + 1}/${pend.length})…`);
+        try { procs.push(await lerProcesso(emp, it.id)); } catch (e) { erros.push(it.codigo); }
+        await sleep(300);
+      }
+      if (!procs.length && !reg.length) {
+        GM_setValue('radar_ultima_inc', inicio); if (completa) GM_setValue('radar_ultima_full', inicio); GM_setValue('radar_ultima', inicio);
+        ultimo = { lidos: 0, novos: [], ceTrazidas: [], ceFaltaSigraweb: [], alertas: [], saiu: [], erros };
+      } else {
+        ultimo = await sincronizar(procs, prog, reg); ultimo.erros = erros;
+        GM_setValue('radar_ultima_inc', inicio); if (completa) GM_setValue('radar_ultima_full', inicio);
+      }
+      if (!silencioso || box.classList.contains('open')) tela();
+    } catch (e) { if (!silencioso) tratarErro(e); else console.warn('[Radar Navio/CE]', e); }
+    finally { GM_setValue('radar_trava', 0); }
   }
   async function rodarProcesso(id) {
     try {
@@ -300,6 +371,6 @@
   setInterval(() => {
     if (!GM_getValue('radar_auto', false) || !GM_getValue('radar_refresh')) return;
     if (Date.now() - (GM_getValue('radar_ultima') || 0) < INTERVALO_AUTO_MIN * 60000) return;
-    if (listaDaTela()) rodarLista(true);
+    if (ng()) rodarTudo(true);
   }, 60000);
 })();

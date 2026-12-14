@@ -104,8 +104,17 @@ def status_robo(nome, ok, mensagem, extra=None):
         **(extra or {})}, merge=True)
 
 
+_ativos = None
+CACHE_ATIVOS = False   # rodar_todos.py liga
+
+
 def processos_ativos():
-    """Processos marítimos ainda não encerrados."""
+    """Processos marítimos ainda não encerrados.
+    Lidos uma vez só por execução (os robôs rodam juntos em rodar_todos.py) para economizar a cota gratuita do Firestore.
+    Os robôs atualizam o próprio dicionário quando gravam, então o próximo robô já vê o valor novo."""
+    global _ativos
+    if CACHE_ATIVOS and _ativos is not None:
+        return _ativos
     out = []
     for d in db().collection(COL_PROC).stream():
         p = d.to_dict()
@@ -113,6 +122,7 @@ def processos_ativos():
         if p.get("encerrado") or p.get("cancelado"):
             continue
         out.append(p)
+    _ativos = out
     return out
 
 

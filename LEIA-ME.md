@@ -3,7 +3,7 @@
 Depois de implantado, o Radar roda sozinho. Os robôs são programas Python comuns: não usam IA nem créditos do Claude e não dependem de nenhum computador ligado.
 
 ```
-GitHub Actions (servidor grátis, a cada 30 min, das 6h às 23h)
+GitHub Actions (servidor grátis, de hora em hora, das 6h às 23h — os 3 robôs rodam juntos em rodar_todos.py)
    ├─ Robô Porto de Santos ── lista oficial de navios esperados (ETA, terminal, IMO, viagem)
    ├─ Robô Sigraweb ───────── API oficial do Sigraweb (lê CE, chegada, presença, registro;
    │                          grava a Previsão de Chegada só depois de aprovada)
@@ -38,17 +38,18 @@ Telegram (opcional) ──── o mesmo robô do Radar do Canal avisa a equipe
 4. **Chave dos robôs**: Firebase Console › Configurações do projeto › Contas de serviço › *Gerar nova chave privada*. Abra o .json no Bloco de Notas e copie todo o texto. No GitHub: repositório › Settings › Secrets and variables › Actions › *New repository secret*, com nome `FIREBASE_SA` e o texto como valor. Depois apague o .json do computador.
 5. **Sigraweb (opcional, mas é o que liga a integração)**: peça ao administrador do Sigraweb a **api-key** e crie o secret `SIGRAWEB_API_KEY`. Deixe a gravação desligada nas primeiras semanas. Quando os testes estiverem bons, crie `SIGRAWEB_ESCRITA` com valor `1`.
 6. **Telegram (opcional)**: crie os secrets `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID` (podem ser os mesmos do Radar do Canal).
-7. **Ligar os robôs**: aba *Actions* › habilitar › *Robôs do Radar Navio/CE Mercante* › *Run workflow*. Depois disso eles rodam sozinhos a cada 30 min.
+7. **Ligar os robôs**: aba *Actions* › habilitar › *Robôs do Radar Navio/CE Mercante* › *Run workflow*. Depois disso eles rodam sozinhos de hora em hora.
 8. **Painel**: Settings › Pages › Branch `main` / root. O endereço fica parecido com `jefflino7.github.io/radar-navio-ce`.
 9. **Processos**: no painel, aba *Robôs e dados* › *Importar do Sigraweb* (CSV da lista de Processos de Importação). Inclua a coluna **ID Sigra**, que é o número da URL do processo (ex.: MI-26/0001 → 1000001). Sem ela, o Robô Sigraweb não consegue ler o processo.
 
 ## Script do Sigraweb (Tampermonkey)
-O script coloca um botão **⇄ Radar Navio/CE** no canto inferior esquerdo do Sigraweb. Ele lê, com o seu login do Sigraweb, os processos marítimos (MI) da lista que estiver aberta: importador, CNPJ, ID Sigra, **Nome do Veículo**, Doc. Carga/BL, CE Mercante, contêineres, previsão de chegada, chegada, Marinha Mercante, presença de carga e registro. Depois grava tudo no Radar.
+O script coloca um botão **⇄ Radar Navio/CE** no canto inferior esquerdo do Sigraweb. Ele lê, com o seu login do Sigraweb, **todos os processos marítimos (MI) em andamento até o registro da DUIMP**, direto da lista interna do Sigraweb (criados nos últimos 6 meses), em qualquer tela: importador, CNPJ, ID Sigra, **Nome do Veículo**, Doc. Carga/BL, CE Mercante, contêineres, previsão de chegada, chegada, Marinha Mercante, presença de carga e registro. Depois grava tudo no Radar.
 
 1. Instale a extensão **Tampermonkey** no Chrome.
 2. Abra `https://jefflino7.github.io/radar-navio-ce/tampermonkey/sigraweb-radar-navio-ce.user.js` e clique em **Instalar**.
-3. No Sigraweb: Importação › Processos › escolha a aba (por exemplo, Ag. Chegada) › botão **⇄ Radar Navio/CE** › entre com o login do Radar › **Sincronizar processos marítimos desta lista**.
-4. Opcional: marque **Sincronizar sozinho a cada 30 min** para manter a aba da lista aberta sincronizando.
+3. No Sigraweb, em qualquer tela: botão **⇄ Radar Navio/CE** › entre com o login do Radar › **Sincronizar agora — todos os MI em andamento**. A primeira vez traz todos (uns 2 min).
+4. Marque **Robô ligado** para ele sincronizar sozinho a cada 30 min enquanto o Sigraweb estiver aberto. Nas rodadas normais ele só lê o que mudou; uma vez por dia faz a varredura completa.
+5. Ficam de fora (e saem do Radar se já estiverem lá): DUIMP/DI registrada, e processos já desembaraçados, parametrizados ou entregues.
 
 Como os dois sistemas se alimentam:
 | Situação | O que acontece |
@@ -77,7 +78,7 @@ Instale também `https://jefflino7.github.io/radar-navio-ce/tampermonkey/semafor
 - **Só meus processos** (no topo): filtra pelo analista do processo no Sigraweb, comparando o e-mail dele com o seu login.
 - **Exportar Excel** (Pré-Registro): baixa a lista com os filtros aplicados.
 - **Cadastro de navios** (Robôs e dados): busca, inclusão, edição, remoção e importação de planilha (IMO, Navio, Bandeira).
-- **Telegram**: com os segredos `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID` no GitHub, os robôs avisam chegada à barra, atracação, mudança de ETA, CE localizada e CE em prioridade alta. Isso inclui os alertas criados pelos scripts do Sigraweb e do Semafórico, que vão pelo Robô Vigia em até 30 min.
+- **Telegram**: com os segredos `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID` no GitHub, os robôs avisam chegada à barra, atracação, mudança de ETA, CE localizada e CE em prioridade alta. Isso inclui os alertas criados pelos scripts do Sigraweb e do Semafórico, que vão pelo Robô Vigia em até 1 hora.
 
 ## Usuários e perfis
 Só o administrador (`internacional@aduana.org`) vê a aba **Usuários**. Ali ele cadastra o colaborador (nome, e-mail, senha inicial e perfil), bloqueia ou libera o acesso e envia o e-mail de troca de senha. Os perfis são:

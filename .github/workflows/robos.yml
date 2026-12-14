@@ -2,8 +2,8 @@ name: Robôs do Radar Navio/CE Mercante
 
 on:
   schedule:
-    # a cada 30 minutos, das 06h às 23h (horário de Brasília = UTC-3)
-    - cron: "7,37 9-23,0-2 * * *"
+    # de hora em hora, das 06h às 23h (horário de Brasília = UTC-3) — economiza a cota gratuita do Firebase
+    - cron: "7 9-23,0-2 * * *"
   workflow_dispatch: {}   # botão "Run workflow" para rodar na hora
 
 concurrency:
@@ -36,20 +36,10 @@ jobs:
           cache-dependency-path: robos/requirements.txt
       - if: env.FIREBASE_SA != ''
         run: pip install -r robos/requirements.txt
-      - name: Robô Porto de Santos (ETA)
+      - name: Robôs Porto de Santos, Sigraweb e Vigia
         if: env.FIREBASE_SA != ''
         working-directory: robos
-        run: python robo_porto_santos.py
-        continue-on-error: true
-      - name: Robô Sigraweb (leitura e gravação aprovada)
-        if: env.FIREBASE_SA != ''
-        working-directory: robos
-        run: python robo_sigraweb.py
-        continue-on-error: true
-      - name: Robô Vigia (pendências e auditoria)
-        if: env.FIREBASE_SA != ''
-        working-directory: robos
-        run: python robo_vigia.py
+        run: python rodar_todos.py
       - name: Manter o agendamento ativo (GitHub desliga após 60 dias sem atividade)
         run: |
           # se o último commit tem mais de 20 dias, faz um commit pequeno

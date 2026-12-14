@@ -161,6 +161,7 @@ def executar(cliente=None):
                      de=prev_sg, para=eta, fonte=p.get("etaFonte", ""), requer_aprovacao=True,
                      chave=f"div-{cod}-{prev_sg}-{eta}")
         db.collection(C.COL_PROC).document(pid).update(upd)
+        procs[pid].update(upd)
         time.sleep(0.4)
 
     # ---------- 2. escrita das alterações aprovadas ----------
