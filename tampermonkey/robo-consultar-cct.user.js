@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Robô Consultar CCT – Sigraweb (Aduana)
 // @namespace    aduana.jl
-// @version      1.2
+// @version      1.3
 // @description  Clica no "Consultar" (CCT Marítimo / CCT Aéreo) dos processos sem chegada ou sem presença, para o Sigraweb puxar Embarque, Chegada no Brasil, Chegada no Local de Despacho e Presença de Carga. No aéreo, manda por e-mail (noreply@aduana.org) um resumo agrupado de cada rodada com novidade. Roda no seu navegador: não usa créditos do Claude.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -280,35 +280,54 @@
 
   // ---------- e-mail do aéreo: deixa o resumo da rodada na fila; o robô do GitHub envia pela noreply ----------
   const curto = iso => { const t = br(iso); return t ? t.slice(0, 5) + t.slice(10) : ''; };   // dd/mm hh:mm
+  // Datas vão em ISO (o robô do GitHub calcula "há X dias" e "atrasado X") + id para o link do Sigraweb.
+  const iso = v => { if (!v) return ''; const d = new Date(String(v).replace(/\+0000$/, 'Z')); return isNaN(d) ? '' : d.toISOString(); };
   async function resumoAereo(feitos, hora) {
     if (!S.cfg.emailAereo) return;
     if (!GM_getValue('radar_refresh')) { msg('E-mail do aéreo: entre no Radar (no painel deste robô) para enviar os resumos.'); return; }
     const aereo = feitos.filter(f => f.ok && f.tipo === 'cct-aereo');
-    const chegadas = aereo.filter(f => (f.mudou || []).includes('chegada') && f.depois.chegada).map(f => ({ codigo: f.codigo, importador: f.importador || '', docCarga: f.docCarga, chegada: curto(f.depois.chegada), localDespacho: curto(f.depois.localDespacho) }));
-    const presencas = aereo.filter(f => (f.mudou || []).includes('presenca') && f.depois.presenca).map(f => ({ codigo: f.codigo, importador: f.importador || '', docCarga: f.docCarga, chegada: curto(f.depois.chegada || f.antes.chegada), presenca: curto(f.depois.presenca) }));
-    if (!chegadas.length && !presencas.length) return;                       // rodada sem novidade: sem e-mail
-    const hoje = new Date().toLocaleDateString('pt-BR');
-    let atencao = [];
-    if (S.atencaoAereoDia !== hoje) {                                          // "precisam de atenção": 1x por dia
-      const agora = new Date();
-      atencao = S.semCe.filter(x => /a[ée]re/i.test(x.modal)).map(x => ({ codigo: x.codigo, importador: '', situacao: 'Sem HAWB no Sigraweb', detalhe: 'não dá para consultar o CCT' + (x.eta ? ' · ETA ' + curto(x.eta).slice(0, 5) : '') }))
-        .concat(aereo.filter(f => f.motivo === 'sem chegada' && !f.depois.chegada && f.eta && new Date(String(f.eta).replace(/\+0000$/, 'Z')) < agora)
-          .map(f => ({ codigo: f.codigo, importador: f.importador || '', situacao: 'ETA vencido sem chegada', detalhe: 'ETA ' + curto(f.eta) })));
-    }
-    const hs = (S.cfg.horarios || '').split(',').map(x => x.trim()).filter(Boolean).sort();
+    const base = f => ({ id: f.id || '', codigo: f.codigo, importador: f.importador || '', docCarga: f.docCarga || '' });
+    const chegadas = aereo.filter(f => (f.mudou || []).includes('chegada') && f.depois.chegada).map(f => Object.assign(base(f), { chegada: curto(f.depois.chegada), chegadaIso: iso(f.depois.chegada), localDespacho: curto(f.depois.localDespacho) }));
+    const presencas = aereo.filter(f => (f.mudou || []).includes('presenca') && f.depois.presenca).map(f => Object.assign(base(f), { chegada: curto(f.depois.chegada || f.antes.chegada), chegadaIso: iso(f.depois.chegada || f.antes.chegada), presenca: curto(f.depois.presenca) }));
+    const hoje = new Date().toLocaleDateString('pt-BR'), agora = new Date();
+    // o que precisa de atenção agora (sem HAWB ou ETA vencido sem chegada)
+    const pendentes = S.semCe.filter(x => /a[ée]re/i.test(x.modal)).map(x => Object.assign(base(x), { docCarga: '', situacao: 'Sem HAWB no Sigraweb', detalhe: 'não dá para consultar o CCT', etaIso: iso(x.eta) }))
+      .concat(aereo.filter(f => f.motivo === 'sem chegada' && !f.depois.chegada && f.eta && new Date(String(f.eta).replace(/\+0000$/, 'Z')) < agora)
+        .map(f => Object.assign(base(f), { situacao: 'ETA vencido sem chegada', detalhe: 'ETA ' + curto(f.eta), etaIso: iso(f.eta) })));
+    // acumula o dia para o resumo da última rodada
+    if (!S.diaAereo || S.diaAereo.data !== hoje) S.diaAereo = { data: hoje, chegadas: [], presencas: [] };
+    const junta = (lista, novos) => novos.forEach(n => { const i = lista.findIndex(x => x.codigo === n.codigo); if (i >= 0) lista[i] = n; else lista.push(n); });
+    junta(S.diaAereo.chegadas, chegadas); junta(S.diaAereo.presencas, presencas);
+    const hs = horasCfg().sort();
     const proxima = hs.find(h => h > hora) || '';
-    await gravar([wNovo('ra_email_fila', idAuto(), { tipo: 'cct-aereo', enviado: false, data: hoje, rodada: hora, proxima, chegadas, presencas, atencao, criadoEm: Date.now(), criadoPor: GM_getValue('radar_email') || '' })]);
+    const ultima = hs.length && hora >= hs[hs.length - 1];
+    const quem = GM_getValue('radar_email') || '';
+    if (ultima) {                                                              // última rodada: um resumo do dia (inclui a novidade desta rodada)
+      const d = S.diaAereo;
+      if (!d.chegadas.length && !d.presencas.length && !pendentes.length) { salvar(); return; }
+      await gravar([wNovo('ra_email_fila', idAuto(), { tipo: 'cct-aereo-dia', enviado: false, data: hoje, rodada: hora, chegadas: d.chegadas, presencas: d.presencas, atencao: pendentes, criadoEm: Date.now(), criadoPor: quem })]);
+      S.diaAereo.enviado = true; salvar();
+      msg(`Resumo do dia do aéreo na fila: ${d.chegadas.length} chegada(s) · ${d.presencas.length} presença(s) · ${pendentes.length} pendência(s). Sai em até 1 hora.`);
+      return;
+    }
+    if (!chegadas.length && !presencas.length) { salvar(); return; }          // rodada sem novidade: sem e-mail
+    let atencao = [];
+    if (S.atencaoAereoDia !== hoje) atencao = pendentes;                       // "precisam de atenção": 1x por dia
+    await gravar([wNovo('ra_email_fila', idAuto(), { tipo: 'cct-aereo', enviado: false, data: hoje, rodada: hora, proxima, chegadas, presencas, atencao, criadoEm: Date.now(), criadoPor: quem })]);
     if (atencao.length) S.atencaoAereoDia = hoje;
     salvar();
     msg(`E-mail do aéreo na fila: ${chegadas.length} chegada(s) · ${presencas.length} presença(s). Sai em até 1 hora.`);
   }
+
+  // aceita vírgula, ponto e vírgula ou espaço entre os horários ("14:00;16:00" eram lidos como um só)
+  function horasCfg() { return (S.cfg.horarios || '').split(/[,;\s]+/).map(x => x.trim()).filter(x => /^\d{1,2}:\d{2}$/.test(x)).map(x => x.padStart(5, '0')); }
 
   // ---------- automático ----------
   function verificarAuto() {
     if (!S.cfg.auto || S.rodando) return;
     const agora = new Date(), dia = agora.toISOString().slice(0, 10);
     const hm = agora.toTimeString().slice(0, 5);
-    (S.cfg.horarios || '').split(',').map(x => x.trim()).filter(Boolean).forEach(h => {
+    horasCfg().forEach(h => {
       const chave = dia + ' ' + h;
       if (hm >= h && !S.rodadasAuto[chave]) {
         S.rodadasAuto[chave] = true;

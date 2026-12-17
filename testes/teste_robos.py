@@ -267,3 +267,18 @@ assert "AI-26/9104" in m.get_body(("html",)).get_content()
 assert fila.data["r1"]["enviado"] and fila.data["r2"]["enviado"]
 EF.executar(); assert len(enviados) == 1
 print("OK  e-mail agrupado do aéreo: 1 por rodada, rodada sem novidade não envia, sem repetir")
+
+# resumo do dia (última rodada), "há X dias", atraso e link do Sigraweb
+T0 = 1797534000000  # 17/12/2026 ~18:00 BRT
+fila.document("d1").set({"tipo": "cct-aereo-dia", "enviado": False, "data": "17/12/2026", "rodada": "18:00", "criadoEm": T0,
+    "chegadas": [{"id": 111, "codigo": "AI-26/9201", "importador": "EXEMPLO LTDA", "docCarga": "1", "chegada": "05/12 19:56", "chegadaIso": "2026-12-05T22:56:00.000Z"}],
+    "presencas": [],
+    "atencao": [{"codigo": "AI-26/9202", "situacao": "ETA vencido sem chegada", "detalhe": "ETA 16/12 11:30", "etaIso": "2026-12-16T14:30:00.000Z"},
+                {"codigo": "AI-26/9203", "situacao": "ETA vencido sem chegada", "detalhe": "ETA 17/12 13:16", "etaIso": "2026-12-17T16:16:00.000Z"}]})
+EF.executar()
+m = enviados[-1]; h = m.get_body(("html",)).get_content()
+assert m["Subject"] == "[Aéreo] Resumo do dia 17/12 – 1 chegou · 2 pendentes", m["Subject"]
+assert "há 12 dias" in h and "#c62828" in h and "app.sigraweb.com/#/importacao/111" in h
+assert "atrasado 1 dia" in h and h.index("AI-26/9202") < h.index("AI-26/9203")
+assert EF.curto_nome("THOMAS GREG & SONS SOL., MEIOS DE PAGAMENTO E IDENTIF. LTDA").endswith("…")
+print("OK  resumo do dia do aéreo: dias desde a chegada, atraso (mais atrasado primeiro) e link do processo")

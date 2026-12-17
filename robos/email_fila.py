@@ -4,6 +4,8 @@ Hoje: resumo agrupado do Robô Consultar CCT (aéreo), um e-mail por rodada com 
 e, uma vez por dia, o que precisa de atenção. Quem grava na fila é o script do Tampermonkey.
 """
 import html
+import re
+from datetime import datetime, timedelta, timezone
 import sys
 
 import comum as C
@@ -16,18 +18,84 @@ F = EC.F
 e = lambda s: html.escape(str(s or ""))
 
 
+SUFIXOS = re.compile(r"[\s,.-]*\b(LTDA\.?|S\.?\s?/?A\.?|EIRELI|ME|EPP)\s*$", re.I)
+
+
+def curto_nome(nome, maximo=30):
+    """Importador numa linha só: tira LTDA/S.A. do fim e corta nomes longos."""
+    n = str(nome or "").strip()
+    for _ in range(2):
+        n = SUFIXOS.sub("", n).strip(" ,.-")
+    return n if len(n) <= maximo else n[: maximo - 1].rstrip(" ,.-") + "…"
+
+
+SIGRA = "https://app.sigraweb.com/#/importacao/"
+VERMELHO = "#c62828"
+
+
+def _iso(v):
+    try:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")) if v else None
+    except ValueError:
+        return None
+
+
+def _agora(d):
+    return datetime.fromtimestamp((d.get("criadoEm") or C.agora_ms()) / 1000, timezone.utc)
+
+
+def dias_desde(iso, agora):
+    """'hoje', 'há 1 dia', 'há 12 dias' e se está acima de 2 dias (armazenagem correndo)."""
+    t = _iso(iso)
+    if not t:
+        return "", False
+    brt = timedelta(hours=-3)                           # conta por dia de calendário em Brasília
+    n = ((agora + brt).date() - (t + brt).date()).days
+    return ("hoje" if n <= 0 else f"há {n} dia" + ("s" if n > 1 else "")), n > 2
+
+
+def atraso(iso, agora):
+    t = _iso(iso)
+    if not t or t >= agora:
+        return "", 0
+    h = (agora - t).total_seconds() / 3600
+    if h < 24:
+        return f"atrasado {int(h)}h", h
+    n = int(h // 24)
+    return f"atrasado {n} dia" + ("s" if n > 1 else ""), h
+
+
+class Cel:
+    """Célula com estilo próprio (link, vermelho, negrito)."""
+    def __init__(self, txt, href="", cor="", negrito=False):
+        self.txt, self.href, self.cor, self.negrito = txt, href, cor, negrito
+
+
+def _proc(x):
+    return Cel(x.get("codigo"), SIGRA + str(x["id"]) if x.get("id") else "", negrito=True)
+
+
 def _tabela(cab, linhas, cor):
-    th = "".join(f'<th style="{F}text-align:left;padding:8px 10px;background:{cor}12;color:#33405e;font-size:12px;border-bottom:1px solid #e3e7f1">{e(c)}</th>' for c in cab)
-    tr = "".join("<tr>" + "".join(
-        f'<td style="{F}padding:8px 10px;border-bottom:1px solid #eef1f7;font-size:13px;color:#18203f;{"font-weight:bold" if i == 0 else ""}">{e(v) or "—"}</td>'
-        for i, v in enumerate(l)) + "</tr>" for l in linhas)
-    return f'<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:1px solid #e3e7f1;border-radius:8px;border-collapse:separate"><tr>{th}</tr>{tr}</table>'
+    td = f"{F}padding:8px 10px;white-space:nowrap;"
+    th = "".join(f'<th nowrap style="{td}text-align:left;background:{cor}14;color:#33405e;font-size:12px;border-bottom:2px solid {cor}">{e(c)}</th>' for c in cab)
+
+    def cel(v):
+        c = v if isinstance(v, Cel) else Cel(v)
+        txt = e(c.txt) or "—"
+        estilo = f"color:{c.cor or '#18203f'};" + ("font-weight:bold;" if c.negrito else "")
+        if c.href:
+            txt = f'<a href="{e(c.href)}" style="color:#3b1fa6;text-decoration:underline">{txt}</a>'
+        return f'<td nowrap style="{td}border-bottom:1px solid #eef1f7;font-size:13px;{estilo}">{txt}</td>'
+    tr = "".join("<tr>" + "".join(cel(v) for v in l) + "</tr>" for l in linhas)
+    return f'<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:1px solid #e3e7f1;border-collapse:collapse"><tr>{th}</tr>{tr}</table>'
 
 
 def _secao(icone, titulo, n, cor, conteudo, sub=""):
-    s = f'<div style="{F}font-size:12px;color:#7a819c;margin-top:2px">{e(sub)}</div>' if sub else ""
-    return (f'<tr><td style="padding:16px 22px 4px"><div style="{F}font-size:15px;font-weight:bold;color:{cor}">{icone} {e(titulo)} '
-            f'<span style="display:inline-block;background:{cor};color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;margin-left:4px">{n}</span></div>{s}</td></tr>'
+    """Título em faixa colorida com a cor da etapa (a mesma do card lá em cima)."""
+    s = f'<div style="{F}font-size:12px;color:#7a819c;padding:5px 0 0">{e(sub)}</div>' if sub else ""
+    return (f'<tr><td style="padding:18px 22px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>'
+            f'<td style="background:{cor};padding:8px 12px;{F}font-size:14px;font-weight:bold;color:#fff">{icone}&nbsp; {e(titulo)}</td>'
+            f'<td align="right" style="background:{cor};padding:8px 12px;{F}font-size:14px;font-weight:bold;color:#fff">{n}</td></tr></table>{s}</td></tr>'
             f'<tr><td style="padding:6px 22px 4px">{conteudo}</td></tr>')
 
 
@@ -35,39 +103,69 @@ def _card(n, txt, cor):
     return f'<td style="background:{cor};border-radius:8px;padding:10px 12px;{F}color:#fff;width:33%"><div style="font-size:24px;font-weight:bold">{n}</div><div style="font-size:12px">{e(txt)}</div></td>'
 
 
+def _ha(x, agora):
+    t, alerta = dias_desde(x.get("chegadaIso"), agora)
+    return Cel(t, cor=VERMELHO if alerta else "", negrito=alerta)
+
+
 def montar_cct_aereo(d):
-    ch, pr, at = d.get("chegadas") or [], d.get("presencas") or [], d.get("atencao") or []
+    """Um e-mail por rodada (tipo cct-aereo) ou o resumo do dia na última rodada (tipo cct-aereo-dia)."""
+    dia = d.get("tipo") == "cct-aereo-dia"
+    agora = _agora(d)
+    ch, pr = d.get("chegadas") or [], d.get("presencas") or []
+    at = []
+    for x in d.get("atencao") or []:
+        txt, h = atraso(x.get("etaIso"), agora)
+        at.append((h, x, txt))
+    at.sort(key=lambda t: -t[0])                       # mais atrasados primeiro
     data, rod = d.get("data", ""), d.get("rodada", "")
-    partes = [f"{len(ch)} chegaram"] if ch else []
+    partes = [f"{len(ch)} " + ("chegaram" if len(ch) > 1 else "chegou")] if ch else []
     if pr:
         partes.append(f"{len(pr)} presença" + ("s" if len(pr) > 1 else ""))
-    assunto = f"[Aéreo] Chegadas {data[:5]} – rodada {rod}" + (" – " + " · ".join(partes) if partes else "")
-    cards = (_card(len(ch), "chegaram no Brasil", "#14975a") + '<td style="width:8px"></td>'
+    if dia and at:
+        partes.append(f"{len(at)} pendente" + ("s" if len(at) > 1 else ""))
+    if dia:
+        assunto = f"[Aéreo] Resumo do dia {data[:5]}" + (" – " + " · ".join(partes) if partes else " – sem novidades")
+    else:
+        assunto = f"[Aéreo] Chegadas {data[:5]} – rodada {rod}" + (" – " + " · ".join(partes) if partes else "")
+    cards = (_card(len(ch), "chegaram no Brasil" + (" hoje" if dia else ""), "#14975a") + '<td style="width:8px"></td>'
              + _card(len(pr), "presença de carga registrada", "#1769c2") + '<td style="width:8px"></td>'
-             + _card(len(at), "precisam de atenção", "#b45309"))
+             + _card(len(at), "pendentes" if dia else "precisam de atenção", "#b45309"))
     corpo = ""
     if ch:
-        corpo += _secao("✈", "Chegaram no Brasil", len(ch), "#14975a", _tabela(["Processo", "Importador", "Doc. Carga", "Chegada no Brasil", "Local de despacho"],
-                        [(x.get("codigo"), x.get("importador"), x.get("docCarga"), x.get("chegada"), x.get("localDespacho")) for x in ch], "#14975a"), "Datas novas encontradas nesta rodada")
+        corpo += _secao("✈", "Chegaram no Brasil" + (" hoje" if dia else ""), len(ch), "#14975a",
+                        _tabela(["Processo", "Importador", "Doc. Carga", "Chegada no Brasil", "Há quanto tempo", "Local de despacho"],
+                                [(_proc(x), curto_nome(x.get("importador")), x.get("docCarga"), x.get("chegada"), _ha(x, agora), x.get("localDespacho")) for x in ch], "#14975a"),
+                        "Encontradas nas consultas de hoje" if dia else "Datas novas encontradas nesta rodada · em vermelho: chegou há mais de 2 dias (armazenagem correndo)")
     if pr:
-        corpo += _secao("📦", "Presença de carga registrada", len(pr), "#1769c2", _tabela(["Processo", "Importador", "Doc. Carga", "Chegada no Brasil", "Presença de carga"],
-                        [(x.get("codigo"), x.get("importador"), x.get("docCarga"), x.get("chegada"), x.get("presenca")) for x in pr], "#1769c2"))
+        corpo += _secao("📦", "Presença de carga registrada", len(pr), "#1769c2",
+                        _tabela(["Processo", "Importador", "Doc. Carga", "Chegada no Brasil", "Há quanto tempo", "Presença de carga"],
+                                [(_proc(x), curto_nome(x.get("importador")), x.get("docCarga"), x.get("chegada"), _ha(x, agora), x.get("presenca")) for x in pr], "#1769c2"))
     if at:
-        corpo += _secao("⚠", "Precisam de atenção", len(at), "#b45309", _tabela(["Processo", "Importador", "Situação", "Detalhe"],
-                        [(x.get("codigo"), x.get("importador"), x.get("situacao"), x.get("detalhe")) for x in at], "#b45309"), "Só aparecem aqui uma vez por dia")
-    prox = f"Próxima rodada: {d['proxima']}. " if d.get("proxima") else ""
-    corpo_html = f"""<div style="background:#f3f5fa;padding:24px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="max-width:700px;width:100%;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e3e7f1">
-<tr><td style="background:#3b1fa6;padding:14px 22px;{F}color:#fff;font-size:15px;font-weight:bold">Robô Consultar CCT <span style="font-weight:normal;opacity:.85">· Aéreo · Aduana Projetos</span></td></tr>
-<tr><td style="padding:20px 22px 4px;{F}color:#18203f;font-size:14px">Prezados,<br><br>Resumo da consulta ao <b>CCT Aéreo</b> da rodada das <b>{e(rod)} de {e(data)}</b>:</td></tr>
+        linhas = [(_proc(x), curto_nome(x.get("importador")), x.get("docCarga") or ("sem HAWB" if "HAWB" in str(x.get("situacao")) else ""),
+                   x.get("situacao"), x.get("detalhe"), Cel(txt, cor=VERMELHO, negrito=True) if txt else "") for _, x, txt in at]
+        corpo += _secao("⚠", "Ficaram pendentes" if dia else "Precisam de atenção", len(at), "#b45309",
+                        _tabela(["Processo", "Importador", "Doc. Carga", "Situação", "Detalhe", "Atraso"], linhas, "#b45309"),
+                        "Os mais atrasados primeiro" + ("" if dia else " · só aparecem aqui uma vez por dia"))
+    pr_ = re.split(r"[,;\s]+", str(d.get("proxima") or ""))[0]
+    if dia:
+        rodape = "Fechamento do dia: tudo o que o robô encontrou hoje no CCT Aéreo. Amanhã ele volta às rodadas normais. "
+        intro = f"Resumo do dia <b>{e(data)}</b> do <b>CCT Aéreo</b> (última rodada às {e(rod)}):"
+    else:
+        rodape = f"Próxima rodada: {pr_}. " if pr_ else ""
+        intro = f"Resumo da consulta ao <b>CCT Aéreo</b> da rodada das <b>{e(rod)} de {e(data)}</b>:"
+    corpo_html = f"""<div style="background:#f3f5fa;padding:24px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="max-width:760px;width:100%;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e3e7f1">
+<tr><td style="background:#3b1fa6;padding:14px 22px;{F}color:#fff;font-size:15px;font-weight:bold">Robô Consultar CCT <span style="font-weight:normal;opacity:.85">· Aéreo · {"Resumo do dia" if dia else "Aduana Projetos"}</span></td></tr>
+<tr><td style="padding:20px 22px 4px;{F}color:#18203f;font-size:14px">Prezados,<br><br>{intro}</td></tr>
 <tr><td style="padding:10px 22px"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>{cards}</tr></table></td></tr>
 {corpo}
-<tr><td style="padding:16px 22px 20px;{F}color:#7a819c;font-size:12px;border-top:1px solid #eef1f7">{e(prox)}As datas já foram gravadas no Sigraweb pela consulta ao CCT.<br>Mensagem automática do Robô Consultar CCT — não responda este e-mail.</td></tr></table></div>"""
-    linhas = [f"Resumo do CCT Aéreo – rodada das {rod} de {data}", ""]
+<tr><td style="padding:16px 22px 20px;{F}color:#7a819c;font-size:12px;border-top:1px solid #eef1f7">{e(rodape)}As datas já foram gravadas no Sigraweb pela consulta ao CCT. Clique no número do processo para abrir no Sigraweb.<br>Mensagem automática do Robô Consultar CCT — não responda este e-mail.</td></tr></table></div>"""
+    linhas = [("Resumo do dia " + data if dia else f"Resumo do CCT Aéreo – rodada das {rod} de {data}"), ""]
     for t, l, k in (("CHEGARAM NO BRASIL", ch, "chegada"), ("PRESENÇA DE CARGA", pr, "presenca")):
         if l:
-            linhas += [t] + [f"▸ {x.get('codigo')} · {x.get('importador') or ''} · {x.get('docCarga') or ''} · {x.get(k) or ''}" for x in l] + [""]
+            linhas += [t] + [f"▸ {x.get('codigo')} · {x.get('importador') or ''} · {x.get('docCarga') or ''} · {x.get(k) or ''} · {dias_desde(x.get('chegadaIso'), agora)[0]}" for x in l] + [""]
     if at:
-        linhas += ["PRECISAM DE ATENÇÃO"] + [f"▸ {x.get('codigo')} · {x.get('situacao')} · {x.get('detalhe') or ''}" for x in at] + [""]
+        linhas += ["PENDENTES" if dia else "PRECISAM DE ATENÇÃO"] + [f"▸ {x.get('codigo')} · {x.get('docCarga') or ''} · {x.get('situacao')} · {x.get('detalhe') or ''} · {txt}" for _, x, txt in at] + [""]
     linhas += ["Mensagem automática — não responda."]
     return assunto, "\r\n".join(linhas), corpo_html
 
@@ -91,7 +189,8 @@ def executar():
     n = erros = 0
     for doc in db.collection(COL_FILA).where("enviado", "==", False).limit(20).stream():
         d = doc.to_dict()
-        if d.get("tipo") != "cct-aereo" or not (d.get("chegadas") or d.get("presencas")):
+        tem = d.get("chegadas") or d.get("presencas") or (d.get("tipo") == "cct-aereo-dia" and d.get("atencao"))
+        if d.get("tipo") not in ("cct-aereo", "cct-aereo-dia") or not tem:
             doc.reference.update({"enviado": True, "enviadoEm": C.agora_ms(), "obs": "sem novidade ou tipo desconhecido"})
             continue
         assunto, texto, corpo = montar_cct_aereo(d)
