@@ -1,0 +1,27 @@
+name: Teste do e-mail de CE
+
+on:
+  workflow_dispatch: {}   # botão "Run workflow": manda um e-mail [TESTE] só para internacional@aduana.org
+
+permissions:
+  contents: read
+
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SMTP_SENHA: ${{ secrets.SMTP_SENHA }}
+      SMTP_USUARIO: noreply@aduana.org
+      SMTP_HOST: email-ssl.com.br
+      SMTP_PORTA: "465"
+      EMAIL_TESTE_PARA: internacional@aduana.org
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r robos/requirements.txt
+      - name: Enviar e-mail de teste
+        working-directory: robos
+        run: python email_ce.py --teste

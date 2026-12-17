@@ -93,6 +93,32 @@ def _smtp_envia(msg):
         s.send_message(msg)
 
 
+def enviar_teste():
+    """E-mail de exemplo [TESTE] só para o administrador (não marca nenhum processo)."""
+    if not os.environ.get("SMTP_SENHA") and enviar_smtp is None:
+        C.log(ROBO, "TESTE: falta o segredo SMTP_SENHA no GitHub")
+        return 1
+    remetente = os.environ.get("SMTP_USUARIO") or "noreply@aduana.org"
+    para = os.environ.get("EMAIL_TESTE_PARA") or "internacional@aduana.org"
+    p = {"_id": "teste", "codigo": "MI-26/0000", "importador": "IMPORTADOR EXEMPLO LTDA (TESTE)", "ceMercante": "150000000000001",
+         "bl": "BL0000TESTE", "navio": "NAVIO EXEMPLO", "imo": "9000000", "bandeira": "EXEMPLO", "ceSituacao": "MANIFESTADA",
+         "ceSituacaoEm": C.agora_ms(), "ceManifesto": "1500000000000", "etaAtual": C.agora_ms() + 48 * 3600 * 1000,
+         "terminalPorto": "TECON", "ceGravadaSigrawebEm": 1, "ceFonte": "teste de envio (dados fictícios)"}
+    assunto, texto, corpo_html = montar(p)
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = "[TESTE] " + assunto, formataddr(("Radar Navio/CE Mercante", remetente)), para
+    msg["Message-ID"] = make_msgid(domain=remetente.split("@")[-1])
+    msg.set_content(texto)
+    msg.add_alternative(corpo_html, subtype="html")
+    try:
+        (enviar_smtp or _smtp_envia)(msg)
+    except Exception as e:
+        C.log(ROBO, "TESTE: ERRO ao enviar", type(e).__name__, e)
+        return 1
+    C.log(ROBO, f"TESTE: e-mail de exemplo enviado para {para}")
+    return 0
+
+
 def executar():
     if not os.environ.get("SMTP_SENHA") and enviar_smtp is None:
         C.log(ROBO, "sem SMTP_SENHA no GitHub; e-mails de CE desligados")
@@ -138,4 +164,4 @@ def executar():
 
 
 if __name__ == "__main__":
-    sys.exit(executar())
+    sys.exit(enviar_teste() if "--teste" in sys.argv else executar())

@@ -244,3 +244,6 @@ assert procs.data["MI269010"].get("ceEmailEnviadoEm")
 EM.executar()
 assert len(enviados) == 1
 print("OK  e-mail de CE: 1 enviado (CE antiga ignorada), sem repetir na 2ª rodada")
+enviados.clear()
+assert EM.enviar_teste() == 0 and len(enviados) == 1 and enviados[0]["Subject"].startswith("[TESTE]") and enviados[0]["To"] == "internacional@aduana.org"
+print("OK  e-mail de teste só para o administrador")
