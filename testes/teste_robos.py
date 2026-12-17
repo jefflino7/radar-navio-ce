@@ -189,3 +189,37 @@ a1 = C.processos_ativos(); a2 = C.processos_ativos()
 assert leituras["n"] == 1 and a1 is a2
 C.CACHE_ATIVOS = False; C._ativos = None
 print("OK  rodar_todos lê os processos uma vez só")
+
+
+# ---------- datas antigas no site do Porto e prioridade do Semafórico ----------
+agora2 = C.agora_ms()
+ant = datetime.fromtimestamp((agora2 - 29 * 24 * H) / 1000, C.BRT)          # 18/11 (já passou)
+fut = datetime.fromtimestamp((agora2 + 5 * 24 * H) / 1000, C.BRT)
+html2 = f"""<html><body><table><thead><tr><th>Navio Ship</th><th>Bandeira Flag</th><th>Cheg/Arrival d/m/y</th><th>Agência Office</th>
+<th>Viagem Voyage</th><th>DUV</th><th>Terminal</th><th>IMO</th></tr></thead><tbody>
+<tr><td>CMA CGM TESTE</td><td>Malta</td><td>{ant:%d/%m/%Y}</td><td>X</td><td>3415</td><td>1</td><td>TECON</td><td>9996678</td></tr>
+<tr><td>SEM PRIORIDADE</td><td>Malta</td><td>{fut:%d/%m/%Y} 10:00</td><td>X</td><td>9</td><td>2</td><td>TECON</td><td>9111111</td></tr>
+</tbody></table></body></html>"""
+eta_bom = agora2 + 2 * 24 * H
+procs = fake.collection(C.COL_PROC)
+# processo com ETA já "estragado" por data antiga do Porto (deve voltar para a previsão anterior)
+procs.document("MI269001").set({"codigo": "MI-26/9001", "navio": "CMA CGM TESTE", "imo": "9996678",
+    "etaAtual": agora2 - 29 * 24 * H, "etaFonte": "Porto de Santos – navios esperados",
+    "etaHistorico": [{"de": eta_bom, "para": agora2 - 29 * 24 * H, "fonte": "Porto de Santos", "em": agora2 - 8 * H}]})
+# processo com Semafórico recente: lista do Porto diferente não muda o ETA
+procs.document("MI269002").set({"codigo": "MI-26/9002", "navio": "SEM PRIORIDADE", "imo": "9111111", "etaAtual": eta_bom,
+    "semaforico": {"previsaoEntrada": eta_bom, "lidoEm": agora2 - 2 * H}})
+# alteração antiga pendente (deve ser descartada sozinha)
+fake.collection(C.COL_ALERTAS).document("eta-velho").set({"tipo": "eta", "status": "novo", "aprovado": None, "requerAprovacao": True,
+    "processo": "MI-26/9001", "de": eta_bom, "para": agora2 - 29 * 24 * H, "fonte": "Porto de Santos – navios esperados"})
+n_antes = len([a for a in fake.collection(C.COL_ALERTAS).data.values() if a["tipo"] == "eta"])
+RP.executar(html2)
+p1 = procs.data["MI269001"]; p2 = procs.data["MI269002"]
+assert p1["etaAtual"] == eta_bom and p1.get("portoEtaAntiga"), p1
+print("OK  data antiga do Porto ignorada e ETA restaurado")
+assert p2["etaAtual"] == eta_bom and p2.get("portoEtaIgnorada"), p2
+print("OK  Semafórico recente vale mais que a lista do Porto")
+av = fake.collection(C.COL_ALERTAS).data["eta-velho"]
+assert av["aprovado"] is False and av["status"] == "resolvido", av
+assert len([a for a in fake.collection(C.COL_ALERTAS).data.values() if a["tipo"] == "eta"]) == n_antes
+print("OK  alteração de ETA com data antiga descartada sozinha, sem criar nova")

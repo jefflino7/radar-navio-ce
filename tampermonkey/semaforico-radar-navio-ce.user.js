@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Semafórico ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.3.1
+// @version      1.4.0
 // @description  Com o Semafórico aberto e logado, lê Esperadas, Previsão de Entrada, Chegada na Barra e Atracadas, cruza pelo IMO com os processos do Radar e atualiza barra, atracação e previsão. Mostra quantos acessos restam no mês.
 // @author       Jefferson Lino
 // @match        http://sistema.semaforico.com.br/Semaforico/*
@@ -31,7 +31,7 @@
   const CADASTRO = 'https://jefflino7.github.io/radar-navio-ce/dados/navios.json';
   const RADAR_URL = 'https://jefflino7.github.io/radar-navio-ce/';
   const BASE = '/Semaforico/Consultas/';
-  const INTERVALO_AUTO_MIN = 30;
+  const INTERVALO_AUTO_MIN = 60;
   const DIF_ETA_MS = 12 * 3600e3;   // diferença que gera alerta de previsão
 
   // ---------- utilidades ----------
@@ -180,6 +180,11 @@
       const novo = pv && pv.quando;
       if (novo && p.etaAtual && Math.abs(novo - p.etaAtual) >= DIF_ETA_MS && !p.dtChegadaBrasil && !upd.atracacao) {
         rel.difs.push(cod);
+        // o Semafórico vale mais que a lista do Porto: vira o ETA do Radar (gravar no Sigraweb continua dependendo da aprovação)
+        const hist2 = Array.isArray(p.etaHistorico) ? p.etaHistorico.slice(-29) : [];
+        hist2.push({ de: p.etaAtual, para: novo, fonte: 'Semafórico', em: agora });
+        Object.assign(upd, { etaAtual: novo, etaFonte: 'Semafórico – previsão de entrada', etaAtualizadoEm: agora, etaHistorico: hist2, alertado48h: false });
+        hist.push({ acao: 'ETA alterado (Semafórico)', processo: cod, detalhe: `${fmt(p.etaAtual)} → ${fmt(novo)}` });
         alertas.push({ chave: `eta-sem-${cod}-${novo}`, a: { tipo: 'eta', titulo: pv.confirmado ? 'Semafórico confirmou outra previsão de entrada' : 'Semafórico indica outra previsão de entrada', processo: cod, navio: p.navio, detalhe: `${pv.confirmado ? 'Confirmada' : 'Não confirmada'} · armazém ${pv.armazem || '—'}`, de: p.etaAtual, para: novo, fonte: 'Semafórico – previsão de entrada', requerAprovacao: true, gravidade: 'atencao' } });
       }
       writes.push(wUpd('ra_processos', p._id, upd));
@@ -230,7 +235,7 @@
       ${ac ? `<p style="margin:0">Acessos do mês: <b>${ac.usados} de ${ac.total}</b> · restam <b>${ac.total - ac.usados}</b></p><div class="bar"><i style="width:${pct}%;background:${pct > 80 ? '#d92d63' : pct > 60 ? '#d97706' : '#15803d'}"></i></div><p class="nt">Pelo que vimos, o acesso conta quando você entra no Semafórico, não a cada consulta. Mantenha esta aba aberta em vez de entrar várias vezes.</p>` : ''}
       <p class="nt">Conectado ao Radar como ${esc(GM_getValue('radar_email') || '')} · última sincronização ${fmt(GM_getValue('sem_ultima'))}</p>
       <button class="b" id="rsem-go">Sincronizar agora</button>
-      <label class="ck"><input type="checkbox" id="rsem-auto" ${GM_getValue('sem_auto', false) ? 'checked' : ''}> Sincronizar sozinho a cada ${INTERVALO_AUTO_MIN} min com esta aba aberta</label>
+      <label class="ck"><input type="checkbox" id="rsem-auto" ${GM_getValue('sem_auto', false) ? 'checked' : ''}> Robô ligado: sincronizar sozinho a cada ${INTERVALO_AUTO_MIN} min com esta aba aberta (não gasta acessos)</label>
       <div id="rsem-res">${msg || (ultimo ? resumo(ultimo) : '')}</div>
       <p class="nt"><a href="${RADAR_URL}" target="_blank" rel="noopener">Abrir o Radar</a> · <a href="#" id="rsem-sair">Sair do Radar</a></p>`;
     pn().querySelector('#rsem-go').onclick = () => rodar();

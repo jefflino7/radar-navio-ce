@@ -25,6 +25,46 @@ URL = ("https://www.portodesantos.com.br/informacoes-operacionais/operacoes-port
        "navegacao-e-movimento-de-navios/navios-esperados-carga/")
 MUDANCA_MIN_MS = 60 * 60 * 1000      # só considera mudança de ETA a partir de 1 hora
 JANELA_48H = 48 * 3600 * 1000
+DATA_ANTIGA_MS = 24 * 3600 * 1000      # data do Porto mais de 1 dia no passado = lista desatualizada no site
+SEM_VALIDA_MS = 36 * 3600 * 1000       # leitura do Semafórico com até 36 h vale mais que a lista do Porto
+SEM_DIF_MS = 12 * 3600 * 1000
+
+
+def previsao_semaforico(p, agora):
+    """Previsão de entrada do Semafórico, se a leitura for recente."""
+    sem = p.get("semaforico") or {}
+    if sem.get("previsaoEntrada") and (sem.get("lidoEm") or 0) >= agora - SEM_VALIDA_MS:
+        return sem["previsaoEntrada"]
+    return None
+
+
+def reparar_eta_antigo(p, agora):
+    """Se o ETA atual veio do Porto e é uma data velha da lista, volta para a previsão anterior."""
+    eta = p.get("etaAtual")
+    if not eta or eta >= agora - DATA_ANTIGA_MS or p.get("dtChegadaBrasil") or p.get("atracacao"):
+        return None
+    if not str(p.get("etaFonte") or "").startswith("Porto"):
+        return None
+    for h in reversed(list(p.get("etaHistorico") or [])):
+        if h.get("para") == eta and h.get("de") and h["de"] > eta:
+            return h["de"]
+    return None
+
+
+def limpar_alertas_antigos(db, agora):
+    """Descarta alterações de ETA do Porto ainda sem decisão cuja nova data já passou (lista desatualizada)."""
+    n = 0
+    for a in db.collection(C.COL_ALERTAS).where("status", "==", "novo").stream():
+        d = a.to_dict()
+        if d.get("tipo") != "eta" or d.get("aprovado") is not None or not str(d.get("fonte") or "").startswith("Porto"):
+            continue
+        if (d.get("para") or agora) < agora - DATA_ANTIGA_MS:
+            a.reference.update({"aprovado": False, "status": "resolvido", "aprovadoPor": ROBO,
+                                "motivoDescarte": "data antiga no site do Porto de Santos (já passou)"})
+            C.historico(ROBO, "descartou alteração de ETA (data antiga no site do Porto)", d.get("processo", ""),
+                        f"{C.fmt(d.get('de'))} → {C.fmt(d.get('para'))}")
+            n += 1
+    return n
 
 
 def baixar_html():
@@ -133,12 +173,19 @@ def executar(html=None):
     C.log(ROBO, f"{len(linhas)} navios na lista de esperados")
     db = C.db()
     agora = C.agora_ms()
-    achados = mudancas = 0
+    achados = mudancas = antigas = 0
+    descartadas = limpar_alertas_antigos(db, agora)
     for p in C.processos_ativos():
         if not p.get("navio") or p.get("dtChegadaBrasil") or p.get("atracacao"):
             continue
         cod = p.get("codigo", p["_id"])
         ref = db.collection(C.COL_PROC).document(p["_id"])
+        volta = reparar_eta_antigo(p, agora)
+        if volta:
+            fix = {"etaAtual": volta, "etaFonte": "previsão anterior (data do Porto estava antiga)", "etaAtualizadoEm": agora, "alertado48h": False}
+            ref.update(fix)
+            C.historico(ROBO, "ETA restaurado (data antiga no site do Porto)", cod, f"{C.fmt(p.get('etaAtual'))} → {C.fmt(volta)}")
+            p.update(fix)
         if not p.get("imo"):
             cad, exato = C.buscar_navio(p.get("navio"))
             if cad:
@@ -173,6 +220,16 @@ def executar(html=None):
             upd["viagem"] = linha["viagem"]
         novo = linha["eta"]
         atual = p.get("etaAtual")
+        if novo and novo < agora - DATA_ANTIGA_MS:
+            # o site do Porto às vezes mantém na lista uma data que já passou: não usa
+            upd["portoEtaAntiga"] = novo
+            antigas += 1
+            novo = None
+        sem_prev = previsao_semaforico(p, agora)
+        if novo and sem_prev and abs(novo - sem_prev) >= SEM_DIF_MS:
+            # o Semafórico (lido há pouco) vale mais que a lista do Porto
+            upd["portoEtaIgnorada"] = novo
+            novo = None
         if novo and (not atual or abs(novo - atual) >= MUDANCA_MIN_MS):
             if not p.get("etaInicial"):
                 upd["etaInicial"] = atual or novo
@@ -201,8 +258,8 @@ def executar(html=None):
         p.update(upd)
         db.collection(C.COL_NAVIOS).document(C.norm(linha["navio"]) + "-" + C.norm(linha["viagem"] or "X")).set(
             {**linha, "atualizadoEm": agora}, merge=True)
-    C.status_robo(ROBO, True, f"{len(linhas)} navios na lista · {achados} processos encontrados · {mudancas} mudanças de ETA")
-    C.log(ROBO, f"processos encontrados: {achados} · mudanças de ETA: {mudancas}")
+    C.status_robo(ROBO, True, f"{len(linhas)} navios na lista · {achados} processos encontrados · {mudancas} mudanças de ETA · {antigas} datas antigas ignoradas · {descartadas} alterações antigas descartadas")
+    C.log(ROBO, f"processos encontrados: {achados} · mudanças de ETA: {mudancas} · datas antigas ignoradas: {antigas} · descartadas: {descartadas}")
     return 0
 
 
