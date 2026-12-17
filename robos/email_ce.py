@@ -32,7 +32,8 @@ def config(db):
     if d.exists:
         cfg.update({k: v for k, v in (d.to_dict() or {}).items() if v is not None})
     limpa = lambda l: [e.strip().lower() for e in (l or []) if "@" in str(e)]
-    cfg["cePara"], cfg["ceCc"] = limpa(cfg.get("cePara")), limpa(cfg.get("ceCc"))
+    for k in ("cePara", "ceCc", "aereoPara", "aereoCc"):
+        cfg[k] = limpa(cfg.get(k))
     return cfg
 
 

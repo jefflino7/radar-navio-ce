@@ -7,6 +7,7 @@ import robo_porto_santos
 import robo_sigraweb
 import robo_vigia
 import email_ce
+import email_fila
 
 
 def rodar(nome, mod):
@@ -27,4 +28,5 @@ if __name__ == "__main__":
     r2 = rodar(robo_sigraweb.ROBO, robo_sigraweb)
     r3 = rodar(robo_vigia.ROBO, robo_vigia)
     r4 = rodar(email_ce.ROBO, email_ce)
-    sys.exit(1 if (r1 or r2 or r3 or r4) else 0)
+    r5 = rodar(email_fila.ROBO, email_fila)
+    sys.exit(1 if (r1 or r2 or r3 or r4 or r5) else 0)

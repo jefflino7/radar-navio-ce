@@ -1,0 +1,478 @@
+// ==UserScript==
+// @name         Robô Consultar CCT – Sigraweb (Aduana)
+// @namespace    aduana.jl
+// @version      1.2
+// @description  Clica no "Consultar" (CCT Marítimo / CCT Aéreo) dos processos sem chegada ou sem presença, para o Sigraweb puxar Embarque, Chegada no Brasil, Chegada no Local de Despacho e Presença de Carga. No aéreo, manda por e-mail (noreply@aduana.org) um resumo agrupado de cada rodada com novidade. Roda no seu navegador: não usa créditos do Claude.
+// @author       Jefferson Lino
+// @match        https://app.sigraweb.com/*
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        unsafeWindow
+// @connect      identitytoolkit.googleapis.com
+// @connect      securetoken.googleapis.com
+// @connect      firestore.googleapis.com
+// @downloadURL  https://jefflino7.github.io/radar-navio-ce/tampermonkey/robo-consultar-cct.user.js
+// @updateURL    https://jefflino7.github.io/radar-navio-ce/tampermonkey/robo-consultar-cct.user.js
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  const API = 'https://api.sigraweb.com';
+  // Radar Navio/CE (aduana-radar-navio): só para deixar o resumo do aéreo na fila de e-mails
+  const FB_KEY = 'AIzaSyCQ2cAMlUIt2c6Re9UZyI8KWBCca8FL9Hc';
+  const FB_PROJ = 'aduana-radar-navio';
+  const FS = `https://firestore.googleapis.com/v1/projects/${FB_PROJ}/databases/(default)/documents`;
+  const HORARIOS_PADRAO = '08:00,10:00,12:00,14:00,16:00,18:00';
+  const KEY = 'roboConsultarCCT_v1';
+  const LOCK = 'roboConsultarCCT_lock';
+  const P = '-public-id.-public-processo.id.';
+
+  // ---------- estado ----------
+  const padrao = () => ({
+    fila: [], feitos: [], semCe: [], rodando: false, pausado: false,
+    erroSeguidos: 0, ultimaTriagem: null, ultimaRodada: null,
+    cfg: { diasEta: 3, auto: false, horarios: HORARIOS_PADRAO, limite: 0, emailAereo: true },
+    rodadasAuto: {}
+  });
+  let S;
+  try { S = Object.assign(padrao(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = padrao(); }
+  S.cfg = Object.assign(padrao().cfg, S.cfg || {});
+  if (S.cfg.horarios === '08:00,14:00') S.cfg.horarios = HORARIOS_PADRAO;
+  const salvar = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+  // ---------- utilidades ----------
+  const dorme = ms => new Promise(r => setTimeout(r, ms));
+  const inj = () => { try { return W.angular && W.angular.element(document.body).injector(); } catch (e) { return null; } };
+  const http = () => inj().get('$http');
+  const empresa = () => { try { return inj().get('UserService').getEmpresa().id; } catch (e) { return null; } };
+  const br = iso => {
+    if (!iso) return '';
+    const d = new Date(String(iso).replace(/\+0000$/, 'Z'));
+    if (isNaN(d)) return String(iso);
+    const p = n => String(n).padStart(2, '0');
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  };
+  const hojeMais = n => { const d = new Date(); d.setHours(23, 59, 59, 0); d.setDate(d.getDate() + n); return d; };
+  const ceValido = ce => /^\d{10,}$/.test(String(ce || '').trim()) && Number(ce) > 0;
+
+  // ---------- login no Radar (Firebase REST) ----------
+  const norm = s => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]/g, '');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const ms = v => { if (!v) return null; const t = Date.parse(String(v).replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); return isNaN(t) ? null : t; };
+  const ceValida = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 15 && !/^0+$/.test(d) ? d : ''; };
+  const cnpjFmt = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (v || ''); };
+  const blValido = v => { const s = String(v || '').trim(); return s && !/^ag\.?\s*embarq/i.test(s) && !/^ag\s/i.test(s) ? s : ''; };
+  const fmt = t => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  const idAuto = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b % 62]).join('');
+
+  function gm(method, url, body, headers = {}) {
+    return new Promise((ok, no) => GM_xmlhttpRequest({
+      method, url, headers: { 'Content-Type': 'application/json', ...headers },
+      data: body == null ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)),
+      onload: r => { let j = null; try { j = JSON.parse(r.responseText || 'null'); } catch (e) { } r.status >= 200 && r.status < 300 ? ok(j) : no({ status: r.status, body: j }); },
+      onerror: e => no({ status: 0, body: e })
+    }));
+  }
+
+  // ---------- login no Radar (Firebase Auth) ----------
+  let idToken = null, idTokenExp = 0;
+  async function token() {
+    if (idToken && Date.now() < idTokenExp - 60000) return idToken;
+    const rt = GM_getValue('radar_refresh');
+    if (!rt) throw new Error('LOGIN');
+    const r = await gm('POST', `https://securetoken.googleapis.com/v1/token?key=${FB_KEY}`,
+      `grant_type=refresh_token&refresh_token=${encodeURIComponent(rt)}`, { 'Content-Type': 'application/x-www-form-urlencoded' })
+      .catch(() => { GM_deleteValue('radar_refresh'); throw new Error('LOGIN'); });
+    idToken = r.id_token; idTokenExp = Date.now() + (+r.expires_in) * 1000;
+    GM_setValue('radar_refresh', r.refresh_token);
+    return idToken;
+  }
+  async function entrar(email, senha) {
+    const r = await gm('POST', `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FB_KEY}`,
+      { email, password: senha, returnSecureToken: true });
+    idToken = r.idToken; idTokenExp = Date.now() + (+r.expiresIn) * 1000;
+    GM_setValue('radar_refresh', r.refreshToken);   // guarda só o token de renovação, nunca a senha
+    GM_setValue('radar_email', r.email);
+  }
+
+  // ---------- Firestore REST ----------
+  const toFS = v => {
+    if (v === null || v === undefined) return { nullValue: null };
+    if (typeof v === 'boolean') return { booleanValue: v };
+    if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+    if (Array.isArray(v)) return { arrayValue: { values: v.map(toFS) } };
+    if (typeof v === 'object') return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toFS(x)])) } };
+    return { stringValue: String(v) };
+  };
+  const fromFS = f => {
+    if (!f) return null;
+    if ('stringValue' in f) return f.stringValue;
+    if ('integerValue' in f) return +f.integerValue;
+    if ('doubleValue' in f) return f.doubleValue;
+    if ('booleanValue' in f) return f.booleanValue;
+    if ('nullValue' in f) return null;
+    if ('timestampValue' in f) return Date.parse(f.timestampValue);
+    if ('arrayValue' in f) return (f.arrayValue.values || []).map(fromFS);
+    if ('mapValue' in f) return Object.fromEntries(Object.entries(f.mapValue.fields || {}).map(([k, x]) => [k, fromFS(x)]));
+    return null;
+  };
+  const nome = (col, id) => `projects/${FB_PROJ}/databases/(default)/documents/${col}/${id}`;
+  async function lerDocs(names) {
+    const out = {};
+    for (let i = 0; i < names.length; i += 100) {
+      const r = await gm('POST', `${FS}:batchGet`, { documents: names.slice(i, i + 100) }, { Authorization: 'Bearer ' + await token() });
+      for (const x of r || []) {
+        if (x.found) out[x.found.name] = Object.fromEntries(Object.entries(x.found.fields || {}).map(([k, v]) => [k, fromFS(v)]));
+        else if (x.missing) out[x.missing] = null;
+      }
+    }
+    return out;
+  }
+  async function gravar(writes) {
+    for (let i = 0; i < writes.length; i += 400) {
+      await gm('POST', `${FS}:commit`, { writes: writes.slice(i, i + 400) }, { Authorization: 'Bearer ' + await token() });
+    }
+  }
+  const wUpd = (col, id, obj) => ({ update: { name: nome(col, id), fields: Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, toFS(v)])) }, updateMask: { fieldPaths: Object.keys(obj).map(k => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : '`' + k + '`') } });
+  const wNovo = (col, id, obj) => ({ update: { name: nome(col, id), fields: Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, toFS(v)])) } });
+
+  // ---------- consulta ao painel (lista de processos) ----------
+  async function listar(filtros) {
+    const emp = empresa();
+    const consulta = {
+      tabela: 'imp_processo',
+      colunas: [P + 'codigo', '-public-id_modal.-global-sx_modal.id.nome', 'doc_carga', 'ce_mercante',
+        'dt_embarque', 'dt_previsao_chegada', 'dt_chegada_brasil', 'dt_chegada_local_despacho', 'dt_presenca_carga', '@status'],
+      filtros: filtros.concat([{ coluna: '@status', op: '!=', valor: 'Encerrados' }]),
+      limite: 200
+    };
+    let pg = 0, todos = [];
+    while (pg < 15) {
+      const r = (await http().post(API + '/empresa/' + emp + '/painel-controle/widget-dados',
+        { tipo: 'tabela', consulta, filtros_painel: [], pagina: pg })).data;
+      const L = (r && r.registros) || [];
+      todos = todos.concat(L);
+      pg++;
+      if (!L.length || pg >= (r.total_paginas || 1)) break;
+    }
+    return todos;
+  }
+
+  async function triar() {
+    msg('Triagem: buscando processos…');
+    const semChegada = await listar([
+      { coluna: 'dt_embarque', op: 'PREENCHIDO' },
+      { coluna: 'dt_chegada_brasil', op: 'NÃO PREENCHIDO' }
+    ]);
+    const semPresenca = await listar([
+      { coluna: 'dt_chegada_brasil', op: 'PREENCHIDO' },
+      { coluna: 'dt_presenca_carga', op: 'NÃO PREENCHIDO' },
+      { coluna: P + 'dt_registro', op: 'NÃO PREENCHIDO' }
+    ]);
+    const limite = hojeMais(Number(S.cfg.diasEta) || 0);
+    const vistos = new Set(), fila = [], semCe = [];
+    const add = (r, motivo) => {
+      if (vistos.has(r.id)) return; vistos.add(r.id);
+      const modal = r['-public-id_modal.-global-sx_modal.id.nome'] || '';
+      const base = {
+        id: r.id, codigo: r[P + 'codigo'], modal, motivo,
+        docCarga: r.doc_carga || '', ce: r.ce_mercante || '',
+        eta: r.dt_previsao_chegada || '', antes: {
+          embarque: r.dt_embarque || '', chegada: r.dt_chegada_brasil || '',
+          localDespacho: r.dt_chegada_local_despacho || '', presenca: r.dt_presenca_carga || ''
+        }
+      };
+      if (/mar/i.test(modal)) {
+        if (!ceValido(base.ce)) { semCe.push(base); return; }
+        base.tipo = 'cct-maritimo';
+      } else if (/a[ée]re/i.test(modal)) {
+        if (!String(base.docCarga).trim()) { semCe.push(Object.assign(base, { falta: 'Doc. Carga (HAWB)' })); return; }
+        base.tipo = 'cct-aereo';
+      } else return; // rodoviário e outros: fora do robô
+      // sem chegada: só ETA vencida/próxima ou sem ETA
+      if (motivo === 'sem chegada' && base.eta) {
+        const eta = new Date(String(base.eta).replace(/\+0000$/, 'Z'));
+        if (!isNaN(eta) && eta > limite) return;
+      }
+      fila.push(base);
+    };
+    semChegada.forEach(r => add(r, 'sem chegada'));
+    semPresenca.forEach(r => add(r, 'sem presença'));
+    fila.sort((a, b) => String(a.eta || '0').localeCompare(String(b.eta || '0')));
+    S.fila = fila; S.semCe = semCe.map(x => Object.assign({ falta: x.falta || 'CE Mercante' }, x));
+    S.ultimaTriagem = new Date().toISOString();
+    salvar(); desenhar();
+    msg('Triagem: ' + fila.length + ' para consultar · ' + S.semCe.length + ' sem CE/HAWB (lista no relatório).');
+    return fila.length;
+  }
+
+  // ---------- consulta CCT de um processo ----------
+  async function consultar(item) {
+    const emp = empresa();
+    const t = (await http().post(API + '/empresa/' + emp + '/importacao/' + item.id + '/' + item.tipo + '?detalhe=true')).data;
+    if (!t || !t.id) throw new Error('A consulta não foi aceita pelo Sigraweb');
+    const usuario = t.idUsuario;
+    let st = null;
+    for (let i = 0; i < 60; i++) { // até ~2 min
+      await dorme(2000);
+      st = (await http().get(API + '/usuario/' + usuario + '/tarefa/status/' + t.id)).data;
+      if (st && (st.progresso >= 100 || st.progresso < 0 || st.finalizado || st.cancelada)) break;
+    }
+    if (!st || st.progresso < 0) return { ok: false, retorno: (st && st.status) || 'Sem resposta' };
+    if (!(st.progresso >= 100)) return { ok: false, retorno: 'Demorou mais de 2 min (o Sigraweb continua processando)' };
+    await dorme(800);
+    const p = (await http().get(API + '/empresa/' + emp + '/importacao/' + item.id)).data || {};
+    const imp = p.parceiro ? (p.parceiro.razaoSocial || p.parceiro.nome || '') : '';
+    return {
+      ok: true, retorno: st.status || 'Concluído', importador: imp,
+      depois: { embarque: p.dtEmbarque || '', chegada: p.dtChegadaBrasil || '', localDespacho: p.dtChegadaLocalDespacho || '', presenca: p.dtPresencaCarga || '' }
+    };
+  }
+
+  // ---------- rodada ----------
+  function pegarTrava() {
+    const agora = Date.now();
+    try {
+      const l = JSON.parse(localStorage.getItem(LOCK) || 'null');
+      if (l && l.ate > agora && l.aba !== ABA) return false;
+      localStorage.setItem(LOCK, JSON.stringify({ aba: ABA, ate: agora + 90000 }));
+      return true;
+    } catch (e) { return true; }
+  }
+  const soltarTrava = () => { try { const l = JSON.parse(localStorage.getItem(LOCK) || 'null'); if (l && l.aba === ABA) localStorage.removeItem(LOCK); } catch (e) {} };
+  const ABA = Math.random().toString(36).slice(2);
+
+  async function rodar() {
+    if (S.rodando && !pegarTrava()) return;
+    if (!pegarTrava()) { msg('Outra aba do Sigraweb já está rodando o robô.'); return; }
+    if (!empresa()) { msg('Entre no Sigraweb primeiro.'); soltarTrava(); return; }
+    if (!S.fila.length) await triar();
+    S.rodando = true; S.pausado = false; S.erroSeguidos = 0; salvar(); desenhar();
+    const lim = Number(S.cfg.limite) || 0; let n = 0;
+    const inicioRodada = S.feitos.length, rodadaHora = new Date().toTimeString().slice(0, 5);
+    while (S.fila.length && !S.pausado) {
+      if (lim && n >= lim) break;
+      pegarTrava();
+      const item = S.fila[0];
+      msg('Consultando ' + item.codigo + ' (' + (item.tipo === 'cct-aereo' ? 'CCT Aéreo' : 'CCT Marítimo') + ')… faltam ' + S.fila.length);
+      let res;
+      try { res = await consultar(item); }
+      catch (e) { res = { ok: false, retorno: 'Erro: ' + ((e && (e.statusText || e.message || e.status)) || e) }; }
+      const mudou = res.ok ? Object.keys(res.depois).filter(k => (res.depois[k] || '') !== (item.antes[k] || '')) : [];
+      S.feitos.push(Object.assign({}, item, res, { mudou, quando: new Date().toISOString() }));
+      S.fila.shift(); n++;
+      if (res.ok || /CE|Consignat|conhecimento|n[ãa]o encontrad/i.test(res.retorno)) S.erroSeguidos = 0; else S.erroSeguidos++;
+      salvar(); desenhar();
+      if (S.erroSeguidos >= 3) { S.pausado = true; msg('Pausado: 3 erros seguidos. Confira o login e o relatório.'); break; }
+      await dorme(1500);
+    }
+    S.rodando = false; S.ultimaRodada = new Date().toISOString(); salvar(); desenhar(); soltarTrava();
+    try { await resumoAereo(S.feitos.slice(inicioRodada), rodadaHora); } catch (e) { console.warn('[Robô CCT] e-mail', e); msg('Não consegui deixar o e-mail do aéreo na fila: ' + (e.message || e.status || e)); }
+    const ok = S.feitos.filter(f => f.mudou && f.mudou.length).length;
+    if (!S.pausado) msg('Rodada concluída. ' + S.feitos.length + ' consultados, ' + ok + ' com datas novas.');
+  }
+
+  // ---------- e-mail do aéreo: deixa o resumo da rodada na fila; o robô do GitHub envia pela noreply ----------
+  const curto = iso => { const t = br(iso); return t ? t.slice(0, 5) + t.slice(10) : ''; };   // dd/mm hh:mm
+  async function resumoAereo(feitos, hora) {
+    if (!S.cfg.emailAereo) return;
+    if (!GM_getValue('radar_refresh')) { msg('E-mail do aéreo: entre no Radar (no painel deste robô) para enviar os resumos.'); return; }
+    const aereo = feitos.filter(f => f.ok && f.tipo === 'cct-aereo');
+    const chegadas = aereo.filter(f => (f.mudou || []).includes('chegada') && f.depois.chegada).map(f => ({ codigo: f.codigo, importador: f.importador || '', docCarga: f.docCarga, chegada: curto(f.depois.chegada), localDespacho: curto(f.depois.localDespacho) }));
+    const presencas = aereo.filter(f => (f.mudou || []).includes('presenca') && f.depois.presenca).map(f => ({ codigo: f.codigo, importador: f.importador || '', docCarga: f.docCarga, chegada: curto(f.depois.chegada || f.antes.chegada), presenca: curto(f.depois.presenca) }));
+    if (!chegadas.length && !presencas.length) return;                       // rodada sem novidade: sem e-mail
+    const hoje = new Date().toLocaleDateString('pt-BR');
+    let atencao = [];
+    if (S.atencaoAereoDia !== hoje) {                                          // "precisam de atenção": 1x por dia
+      const agora = new Date();
+      atencao = S.semCe.filter(x => /a[ée]re/i.test(x.modal)).map(x => ({ codigo: x.codigo, importador: '', situacao: 'Sem HAWB no Sigraweb', detalhe: 'não dá para consultar o CCT' + (x.eta ? ' · ETA ' + curto(x.eta).slice(0, 5) : '') }))
+        .concat(aereo.filter(f => f.motivo === 'sem chegada' && !f.depois.chegada && f.eta && new Date(String(f.eta).replace(/\+0000$/, 'Z')) < agora)
+          .map(f => ({ codigo: f.codigo, importador: f.importador || '', situacao: 'ETA vencido sem chegada', detalhe: 'ETA ' + curto(f.eta) })));
+    }
+    const hs = (S.cfg.horarios || '').split(',').map(x => x.trim()).filter(Boolean).sort();
+    const proxima = hs.find(h => h > hora) || '';
+    await gravar([wNovo('ra_email_fila', idAuto(), { tipo: 'cct-aereo', enviado: false, data: hoje, rodada: hora, proxima, chegadas, presencas, atencao, criadoEm: Date.now(), criadoPor: GM_getValue('radar_email') || '' })]);
+    if (atencao.length) S.atencaoAereoDia = hoje;
+    salvar();
+    msg(`E-mail do aéreo na fila: ${chegadas.length} chegada(s) · ${presencas.length} presença(s). Sai em até 1 hora.`);
+  }
+
+  // ---------- automático ----------
+  function verificarAuto() {
+    if (!S.cfg.auto || S.rodando) return;
+    const agora = new Date(), dia = agora.toISOString().slice(0, 10);
+    const hm = agora.toTimeString().slice(0, 5);
+    (S.cfg.horarios || '').split(',').map(x => x.trim()).filter(Boolean).forEach(h => {
+      const chave = dia + ' ' + h;
+      if (hm >= h && !S.rodadasAuto[chave]) {
+        S.rodadasAuto[chave] = true;
+        Object.keys(S.rodadasAuto).forEach(k => { if (k.slice(0, 10) < dia) delete S.rodadasAuto[k]; });
+        salvar();
+        S.fila = []; S.feitos = [];
+        triar().then(() => rodar());
+      }
+    });
+  }
+
+  // ---------- relatório (CSV) ----------
+  function relatorio() {
+    const cab = ['Processo', 'Modal', 'Motivo', 'Consulta', 'Resultado', 'Retorno do Portal', 'Campos alterados',
+      'Embarque antes', 'Embarque depois', 'Chegada antes', 'Chegada depois',
+      'Local Despacho antes', 'Local Despacho depois', 'Presença antes', 'Presença depois', 'ETA', 'Quando'];
+    const nomes = { embarque: 'Embarque', chegada: 'Chegada no Brasil', localDespacho: 'Chegada no Local de Despacho', presenca: 'Presença de Carga' };
+    const L = [cab];
+    S.feitos.forEach(f => {
+      const d = f.depois || {};
+      L.push([f.codigo, f.modal, f.motivo, f.tipo === 'cct-aereo' ? 'CCT Aéreo' : 'CCT Marítimo',
+        f.ok ? (f.mudou.length ? 'Datas novas' : 'Sem novidade') : 'Erro', f.retorno || '',
+        (f.mudou || []).map(k => nomes[k]).join(', '),
+        br(f.antes.embarque), br(d.embarque), br(f.antes.chegada), br(d.chegada),
+        br(f.antes.localDespacho), br(d.localDespacho), br(f.antes.presenca), br(d.presenca), br(f.eta), br(f.quando)]);
+    });
+    S.semCe.forEach(f => L.push([f.codigo, f.modal, f.motivo, '', 'Não consultado', 'Falta ' + f.falta, '', br(f.antes.embarque), '', br(f.antes.chegada), '', '', '', '', '', br(f.eta), '']));
+    const csv = '﻿' + L.map(l => l.map(v => { const x = String(v == null ? '' : v); return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'Robo Consultar CCT ' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  // ===== Barra de Robôs Aduana (v1) — o mesmo bloco vai em cada robô; o primeiro que carrega cria a barra =====
+  function aduanaDock() {
+    let d = document.getElementById('aduana-dock');
+    if (d) return d;
+    if (!document.getElementById('aduana-dock-css')) {
+      const st = document.createElement('style'); st.id = 'aduana-dock-css';
+      st.textContent = `#aduana-dock{position:fixed;left:46px;bottom:10px;z-index:2147483000;display:flex;align-items:center;gap:6px;font:600 12px/1 "Segoe UI",system-ui,sans-serif}
+#aduana-dock-bar{display:flex;gap:6px;align-items:center;background:#ffffffee;border:1px solid #d5dbe5;border-radius:12px;padding:5px;box-shadow:0 4px 16px rgba(15,23,42,.16)}
+#aduana-dock.mini #aduana-dock-bar{display:none}
+.aduana-chip{display:flex;align-items:center;gap:6px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;border-radius:9px;padding:6px 10px;cursor:pointer;white-space:nowrap;border-left:4px solid var(--c,#4f46e5)}
+.aduana-chip:hover{background:#f5f7fb}.aduana-chip.on{background:var(--c,#4f46e5);color:#fff}
+.aduana-chip .bdg{min-width:16px;padding:2px 5px;border-radius:9px;background:var(--bc,#e11d48);color:#fff;font-size:10.5px;text-align:center}
+.aduana-chip .bdg:empty{display:none}
+#aduana-dock-min{border:1px solid #d5dbe5;background:#fff;border-radius:9px;width:28px;height:28px;cursor:pointer;color:#475569;font:700 14px system-ui;box-shadow:0 4px 16px rgba(15,23,42,.12)}
+.aduana-painel{position:fixed!important;left:46px!important;bottom:56px!important;top:auto!important;right:auto!important;z-index:2147483001!important;display:none!important;max-height:calc(100vh - 90px);overflow:auto}
+.aduana-painel.aberto{display:block!important}`;
+      document.head.appendChild(st);
+    }
+    d = document.createElement('div'); d.id = 'aduana-dock';
+    d.innerHTML = '<div id="aduana-dock-bar"></div><button id="aduana-dock-min" title="Recolher / mostrar os robôs">–</button>';
+    document.body.appendChild(d);
+    const mini = () => { try { return localStorage.getItem('aduana-dock-mini') === '1'; } catch (e) { return false; } };
+    const aplicar = () => { d.classList.toggle('mini', mini()); d.querySelector('#aduana-dock-min').textContent = mini() ? '🤖' : '–'; };
+    d.querySelector('#aduana-dock-min').onclick = () => { try { localStorage.setItem('aduana-dock-mini', mini() ? '0' : '1'); } catch (e) { } aplicar(); if (mini()) aduanaDockFecharTodos(); };
+    aplicar();
+    return d;
+  }
+  function aduanaDockFecharTodos() {
+    document.documentElement.dataset.aduanaDockAberto = '';
+    document.querySelectorAll('.aduana-painel.aberto').forEach(p => p.classList.remove('aberto'));
+    document.querySelectorAll('.aduana-chip.on').forEach(c => c.classList.remove('on'));
+  }
+  // id: único; icone/rotulo: texto do botão; cor: destaque; ordem: posição; painel: elemento do robô (opcional)
+  function aduanaDockBotao({ id, icone, rotulo, cor, ordem, painel, titulo, aoAbrir }) {
+    const bar = aduanaDock().querySelector('#aduana-dock-bar');
+    let b = document.getElementById('aduana-chip-' + id);
+    if (!b) {
+      b = document.createElement('button'); b.id = 'aduana-chip-' + id; b.className = 'aduana-chip'; b.type = 'button';
+      b.innerHTML = `<span>${icone || ''}</span><span class="rot"></span><span class="bdg"></span>`;
+      b.dataset.ordem = ordem || 50;
+      const depois = [...bar.children].find(x => +x.dataset.ordem > +b.dataset.ordem);
+      bar.insertBefore(b, depois || null);
+    }
+    b.style.setProperty('--c', cor || '#4f46e5');
+    b.querySelector('.rot').textContent = rotulo; b.title = titulo || rotulo;
+    if (painel) painel.classList.add('aduana-painel');
+    b.onclick = () => {
+      const jaAberto = !!(painel && painel.classList.contains('aberto'));
+      aduanaDockFecharTodos();
+      if (painel && !jaAberto) { painel.classList.add('aberto'); b.classList.add('on'); document.documentElement.dataset.aduanaDockAberto = id; aoAbrir && aoAbrir(); }
+    };
+    return {
+      botao: b,
+      badge(txt, corBadge) { const e = b.querySelector('.bdg'); e.textContent = txt == null ? '' : String(txt); e.style.setProperty('--bc', corBadge || '#e11d48'); },
+      rotulo(t) { b.querySelector('.rot').textContent = t; },
+      titulo(t) { b.title = t; },
+      abrir() { if (painel && !painel.classList.contains('aberto')) b.click(); },
+      fechar() { if (painel && painel.classList.contains('aberto')) b.click(); },
+      aberto() { return !!(painel && painel.classList.contains('aberto')); }
+    };
+  }
+  // ===== fim da Barra de Robôs Aduana =====
+
+  // ---------- painel (dentro da Barra de Robôs Aduana) ----------
+  let box, txt, chip;
+  function msg(t) { if (txt) txt.textContent = t; }
+  function desenhar() {
+    if (!box) return;
+    const ok = S.feitos.filter(f => f.ok && f.mudou.length).length, erro = S.feitos.filter(f => !f.ok).length;
+    box.querySelector('#rc-num').innerHTML =
+      '<b>' + S.fila.length + '</b> na fila · <b>' + S.feitos.length + '</b> consultados · <b>' + ok + '</b> com datas novas · ' + erro + ' erro(s) · ' + S.semCe.length + ' sem CE/HAWB';
+    box.querySelector('#rc-ini').disabled = S.rodando;
+    box.querySelector('#rc-pau').disabled = !S.rodando;
+    box.querySelector('#rc-auto').checked = !!S.cfg.auto;
+    if (chip) { chip.badge(S.rodando ? '…' : (S.fila.length || ''), S.rodando ? '#6425d1' : '#e11d48'); chip.titulo('Robô Consultar CCT · ' + S.fila.length + ' na fila · ' + S.feitos.length + ' consultados'); }
+  }
+  function montar() {
+    if (box || !document.body) return;
+    box = document.createElement('div');
+    box.style.cssText = 'width:330px;background:#fff;border:1px solid #c9bdf0;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.18);font:12px Segoe UI,Arial,sans-serif;color:#1f2937';
+    box.innerHTML =
+      '<div id="rc-top" style="background:#6425d1;color:#fff;padding:7px 10px;border-radius:10px 10px 0 0;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><b>Robô Consultar CCT</b><span id="rc-min">×</span></div>' +
+      '<div id="rc-corpo" style="padding:9px 10px;display:grid;gap:7px">' +
+      '<div id="rc-num"></div><div id="rc-msg" style="color:#555;min-height:16px"></div>' +
+      '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
+      ['tri:Triagem', 'ini:Iniciar', 'pau:Pausar', 'rel:Relatório', 'zer:Zerar'].map(x => { const [i, t] = x.split(':'); return '<button id="rc-' + i + '" style="padding:4px 8px;border:1px solid #c9bdf0;border-radius:6px;background:#f6f3ff;cursor:pointer">' + t + '</button>'; }).join('') +
+      '</div>' +
+      '<label style="display:flex;gap:6px;align-items:center">ETA até hoje + <input id="rc-dias" type="number" min="0" style="width:44px"> dias (ou sem ETA)</label>' +
+      '<label style="display:flex;gap:6px;align-items:center">Limite por rodada <input id="rc-lim" type="number" min="0" style="width:52px"> <span style="color:#777">(0 = todos)</span></label>' +
+      '<label style="display:flex;gap:6px;align-items:center"><input id="rc-auto" type="checkbox"> Automático nos horários <input id="rc-hor" style="width:96px"></label>' +
+      '<label style="display:flex;gap:6px;align-items:center"><input id="rc-mail" type="checkbox"> E-mail do aéreo (resumo por rodada, pela noreply)</label>' +
+      '<div id="rc-radar" style="border-top:1px solid #eee;padding-top:6px"></div>' +
+      '<div style="color:#777">Roda enquanto alguma aba do Sigraweb estiver aberta. Não usa créditos do Claude.</div>' +
+      '</div>';
+    document.body.appendChild(box);
+    txt = box.querySelector('#rc-msg');
+    const q = s => box.querySelector(s);
+    q('#rc-dias').value = S.cfg.diasEta; q('#rc-lim').value = S.cfg.limite; q('#rc-hor').value = S.cfg.horarios;
+    chip = aduanaDockBotao({ id: 'consultar-cct', icone: '🔎', rotulo: 'CCT', cor: '#6425d1', ordem: 20, painel: box, titulo: 'Robô Consultar CCT' });
+    q('#rc-top').onclick = () => chip.fechar();
+    q('#rc-tri').onclick = () => { if (!S.rodando) { S.feitos = []; triar().catch(e => msg('Erro na triagem: ' + (e.status || e.message || e))); } };
+    q('#rc-ini').onclick = () => rodar().catch(e => { S.rodando = false; salvar(); desenhar(); soltarTrava(); msg('Erro: ' + (e.status || e.message || e)); });
+    q('#rc-pau').onclick = () => { S.pausado = true; salvar(); msg('Pausando depois do processo atual…'); };
+    q('#rc-rel').onclick = relatorio;
+    q('#rc-zer').onclick = () => { if (S.rodando) return; if (confirm('Zerar fila e resultados do robô?')) { const cfg = S.cfg; S = padrao(); S.cfg = cfg; salvar(); desenhar(); msg('Zerado.'); } };
+    q('#rc-dias').onchange = e => { S.cfg.diasEta = Number(e.target.value) || 0; salvar(); };
+    q('#rc-lim').onchange = e => { S.cfg.limite = Number(e.target.value) || 0; salvar(); };
+    q('#rc-hor').onchange = e => { S.cfg.horarios = e.target.value; salvar(); };
+    q('#rc-auto').onchange = e => { S.cfg.auto = e.target.checked; salvar(); msg(S.cfg.auto ? 'Automático ligado: ' + S.cfg.horarios : 'Automático desligado.'); };
+    q('#rc-mail').checked = S.cfg.emailAereo !== false;
+    q('#rc-mail').onchange = e => { S.cfg.emailAereo = e.target.checked; salvar(); };
+    telaRadar();
+    if (S.rodando) { S.rodando = false; salvar(); msg('A rodada anterior foi interrompida. Clique em Iniciar para continuar.'); }
+    desenhar();
+  }
+
+  function telaRadar(erro) {
+    const d = box.querySelector('#rc-radar');
+    if (GM_getValue('radar_refresh')) {
+      d.innerHTML = '<span style="color:#137a3a">✓ Conectado ao Radar como ' + esc(GM_getValue('radar_email') || '') + '</span> · <a href="#" id="rc-sair">sair</a>';
+      d.querySelector('#rc-sair').onclick = ev => { ev.preventDefault(); GM_deleteValue('radar_refresh'); telaRadar(); };
+      return;
+    }
+    d.innerHTML = '<div style="color:#555;margin-bottom:4px">Para enviar os e-mails do aéreo, entre com o login do Radar Navio/CE:</div>' +
+      '<input id="rc-em" type="email" placeholder="E-mail" style="width:100%;margin-bottom:4px" value="' + esc(GM_getValue('radar_email') || '') + '">' +
+      '<input id="rc-pw" type="password" placeholder="Senha" style="width:100%;margin-bottom:4px">' +
+      '<button id="rc-ent" style="padding:4px 8px;border:1px solid #c9bdf0;border-radius:6px;background:#f6f3ff;cursor:pointer">Entrar</button> <span style="color:#b42318">' + esc(erro || '') + '</span>';
+    d.querySelector('#rc-ent').onclick = async () => { try { await entrar(d.querySelector('#rc-em').value.trim(), d.querySelector('#rc-pw').value); telaRadar(); } catch (e) { telaRadar('E-mail ou senha inválidos.'); } };
+  }
+
+  const espera = setInterval(() => { if (document.body && inj()) { clearInterval(espera); montar(); } }, 1500);
+  setInterval(verificarAuto, 60000);
+})();

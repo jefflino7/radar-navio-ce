@@ -492,7 +492,7 @@ async function setUsuario(id,d){
 }
 document.addEventListener('submit',async e=>{
  if(e.target.id==='fMail'){e.preventDefault();const f=new FormData(e.target),lista=t=>String(t||'').split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
-  const d={cePara:lista(f.get('para')),ceCc:lista(f.get('cc')),ceAtivo:!!f.get('ativo'),atualizadoPor:user?.email||'demonstração',atualizadoEm:Date.now()};
+  const d={cePara:lista(f.get('para')),ceCc:lista(f.get('cc')),ceAtivo:!!f.get('ativo'),aereoPara:lista(f.get('aereoPara')),aereoAtivo:!!f.get('aereoAtivo'),atualizadoPor:user?.email||'demonstração',atualizadoEm:Date.now()};
   if(!d.cePara.length){$('mailRes').textContent='Informe pelo menos um e-mail em "Para".';return}
   try{if(MODE==='live')await db.collection('ra_config').doc('emails').set(d,{merge:true});cfgEmails={...cfgEmails,...d};await logUser('alterou os e-mails de aviso de CE','',d.cePara.join(', '));$('mailRes').textContent='Salvo ✓'}catch(err){$('mailRes').textContent='Erro ao salvar: '+(err.code||err.message)}
   return}
@@ -696,7 +696,9 @@ function vUsuarios(){
   <form class="form" id="fMail" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
   <label>Para<textarea name="para" rows="4" placeholder="operacionalimp@aduana.org">${esc((cfgEmails.cePara||['operacionalimp@aduana.org']).join('\n'))}</textarea></label>
   <label>Cópia (CC)<textarea name="cc" rows="4" placeholder="internacional@aduana.org">${esc((cfgEmails.ceCc||['internacional@aduana.org']).join('\n'))}</textarea></label>
-  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="ativo" ${cfgEmails.ceAtivo===false?'':'checked'} style="width:auto"> Enviar e-mail quando a CE for localizada</label>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="ativo" ${cfgEmails.ceAtivo===false?'':'checked'} style="width:auto"> Enviar e-mail quando a CE for localizada</label><div></div>
+  <label>Aéreo · chegadas (Robô Consultar CCT) — Para<textarea name="aereoPara" rows="3" placeholder="internacional@aduana.org">${esc((cfgEmails.aereoPara||['internacional@aduana.org','atendimento@aduana.org']).join('\n'))}</textarea></label>
+  <label style="display:flex;gap:8px;align-items:center;align-self:end"><input type="checkbox" name="aereoAtivo" ${cfgEmails.aereoAtivo===false?'':'checked'} style="width:auto"> Enviar o resumo de chegadas do aéreo (1 e-mail por rodada com novidade)</label>
   <div><button class="b p">Salvar e-mails</button> <span class="note" id="mailRes">${cfgEmails.atualizadoPor?'Salvo por '+esc(cfgEmails.atualizadoPor)+' em '+fDH(cfgEmails.atualizadoEm):''}</span></div></form></div>`;
 }
 let cfgEmails={},cfgEmailsLido=false;

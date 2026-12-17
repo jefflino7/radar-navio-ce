@@ -41,6 +41,9 @@ service cloud.firestore {
     match /ra_config/{id} {
       allow read, write: if raAdmin();    // e-mails de aviso (só o administrador)
     }
+    match /ra_email_fila/{id} {
+      allow create: if raEditar();        // Robô Consultar CCT deixa o resumo; o robô do GitHub envia
+    }
     match /ra_cadastro_navios/{imo} {
       allow read: if raLer();
       allow write: if raEditar();

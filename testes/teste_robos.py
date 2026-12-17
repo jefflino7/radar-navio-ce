@@ -247,3 +247,23 @@ print("OK  e-mail de CE: 1 enviado (CE antiga ignorada), sem repetir na 2ª roda
 enviados.clear()
 assert EM.enviar_teste() == 0 and len(enviados) == 1 and enviados[0]["Subject"].startswith("[TESTE]") and enviados[0]["To"] == "internacional@aduana.org"
 print("OK  e-mail de teste só para o administrador")
+
+# ---------- e-mail agrupado de chegadas do aéreo (fila) ----------
+import email_fila as EF  # noqa: E402
+enviados.clear()
+fila = fake.collection("ra_email_fila")
+fila.document("r1").set({"tipo": "cct-aereo", "enviado": False, "data": "17/12/2026", "rodada": "10:00", "proxima": "12:00",
+    "chegadas": [{"codigo": "AI-26/9101", "importador": "EXEMPLO A", "docCarga": "123-45678901", "chegada": "17/12 06:42", "localDespacho": "17/12 09:15"},
+                 {"codigo": "AI-26/9104", "importador": "EXEMPLO B", "docCarga": "057-99887766", "chegada": "17/12 07:58"}],
+    "presencas": [{"codigo": "AI-26/9095", "importador": "EXEMPLO D", "docCarga": "045-1", "chegada": "16/12 22:10", "presenca": "17/12 09:05"}],
+    "atencao": [{"codigo": "AI-26/9120", "situacao": "Sem HAWB no Sigraweb", "detalhe": "ETA 17/12"}]})
+fila.document("r2").set({"tipo": "cct-aereo", "enviado": False, "data": "17/12/2026", "rodada": "12:00", "chegadas": [], "presencas": []})
+EF.executar()
+assert len(enviados) == 1, len(enviados)
+m = enviados[0]
+assert m["Subject"] == "[Aéreo] Chegadas 17/12 – rodada 10:00 – 2 chegaram · 1 presença", m["Subject"]
+assert m["To"] == "internacional@aduana.org, atendimento@aduana.org", m["To"]
+assert "AI-26/9104" in m.get_body(("html",)).get_content()
+assert fila.data["r1"]["enviado"] and fila.data["r2"]["enviado"]
+EF.executar(); assert len(enviados) == 1
+print("OK  e-mail agrupado do aéreo: 1 por rodada, rodada sem novidade não envia, sem repetir")

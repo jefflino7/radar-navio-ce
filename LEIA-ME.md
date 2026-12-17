@@ -127,3 +127,9 @@ GitHub (repositório público + Actions + Pages): R$ 0. Firebase (plano Spark gr
 ## E-mail "CE Mercante localizada"
 
 O robô do GitHub envia sozinho, de hora em hora, um e-mail por processo cuja CE foi localizada nas últimas 24 h, pela conta noreply@aduana.org (SMTP Locaweb email-ssl.com.br:465 SSL). Destinatários: painel › Usuários › "E-mails de aviso de CE" (só o administrador). Senha da conta: segredo `SMTP_SENHA` no GitHub. Cada processo recebe o aviso uma vez só.
+
+## Robô Consultar CCT (Sigraweb) e e-mail de chegadas do aéreo
+
+Instale: https://jefflino7.github.io/radar-navio-ce/tampermonkey/robo-consultar-cct.user.js
+
+Consulta o CCT (aéreo pelo HAWB, marítimo pela CE) dos processos sem chegada ou sem presença, nos horários do painel (padrão 08, 10, 12, 14, 16 e 18 h). No aéreo, ao fim de cada rodada com chegada ou presença nova, deixa um resumo na fila `ra_email_fila`; o robô do GitHub envia um e-mail agrupado pela noreply@aduana.org (destinatários no painel › Usuários › E-mails de aviso). "Precisam de atenção" (sem HAWB, ETA vencido) vai uma vez por dia. Precisa entrar com o login do Radar no painel do robô.
