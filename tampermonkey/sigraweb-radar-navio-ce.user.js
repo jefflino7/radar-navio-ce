@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.5.0
+// @version      1.6.0
 // @description  Robô: busca sozinho todos os processos marítimos (MI) em andamento até o registro da DUIMP no Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -184,10 +184,41 @@
       if (atual === item.ce) return { st: 'ja' };
       if (atual) return { st: 'diferente', atual };
       p.ceMercante = item.ce;
-      await PS.salvarProcesso(p);
+      let P = await PS.salvarProcesso(p);
+      // igual ao botão "Consultar": CCT Marítimo pelo próprio Sigraweb, depois Salvar
+      let cct = '';
+      try { cct = await consultarCct(inj, PS, P); } catch (e) { cct = 'falhou: ' + (e && e.message || e); }
+      const conf = ceValida((await lerProcesso(emp, item.id)).ceMercante);   // confere relendo
+      return conf === item.ce ? { st: 'gravado', cct } : { st: 'falhou' };
     } finally { PS.setProcesso(aberto); }
-    const conf = ceValida((await lerProcesso(emp, item.id)).ceMercante);   // confere relendo
-    return conf === item.ce ? { st: 'gravado' } : { st: 'falhou' };
+  }
+  async function consultarCct(inj, PS, g) {
+    const US = inj.get('UserService');
+    const t = await PS.consultarCCTMaritimo(g);
+    let q = null;
+    for (let i = 0; i < 120; i++) {
+      await sleep(1000);
+      q = await US._consultaTarefa(t);
+      if (q.progresso === -1) throw new Error(q.status || 'erro no CCT');
+      if (q.extra && String(q.extra).includes('generateCaptcher')) throw new Error('o Sigraweb pediu captcha; consulte pela tela');
+      if (q.progresso >= 100) break;
+    }
+    if (!q || q.progresso < 100) throw new Error('consulta do CCT demorou');
+    const c = W.JSOG.parse(q.extra).processo;
+    // mesmas regras de preenchimento da tela do Sigraweb (consultarCCTMaritimo)
+    for (const k of ['dtModificacao', 'tipoConhecimento', 'docCarga', 'modal', 'dtEmbarque', 'dtChegadaBrasil', 'ceMercante', 'localEmbarque', 'paisTransportador', 'pesoBruto', 'pesoLiquido']) if (c[k] != null) g[k] = c[k];
+    for (const k of ['paisProcedencia', 'urfChegada', 'urfDespacho']) if (c[k]) g[k] = c[k];
+    if (!g.dtChegadaLocalDespacho) g.dtChegadaLocalDespacho = c.dtChegadaLocalDespacho;
+    const d = g.cctMaritimo, trocou = !!(d && d.numero && c.cctMaritimo && c.cctMaritimo.numero != d.numero);
+    if (c.cctMaritimo != null) g.cctMaritimo = c.cctMaritimo;
+    const f = g.containers;
+    if (c.containers && c.containers.length && (!f || !f.length)) { g.containers = c.containers; g.operacaoTransporte = 'Container'; }
+    else if (trocou && c.containers && c.containers.length) g.containers = c.containers.map(a => f.filter(b => b.id == a.id)[0] || a).concat(f.filter(a => !a.id));
+    if (g.impTipoServico === 'DUIMP') { if (c.volumes && c.volumes.length) g.volumes = c.volumes; if (c.vlFreteExt != null) g.vlFreteExt = c.vlFreteExt; }
+    if (c.cctMaritimo && c.cctMaritimo.moedaFrete) g.moedaFrete = c.cctMaritimo.moedaFrete;
+    if (!g.recinto && c.cctMaritimo) g.recinto = c.cctMaritimo.recinto;
+    await PS.salvarProcesso(g);
+    return 'ok';
   }
   async function gravarCes(lista, aoAvancar) {
     const emp = GM_getValue('sig_emp') || 106827, agora = Date.now(), quem = 'Script Sigraweb (' + (GM_getValue('radar_email') || '') + ')';
@@ -199,8 +230,9 @@
         writes.push(wUpd('ra_processos', it.docId, { cePendenteSigraweb: false, ceGravadaSigrawebEm: agora, atualizadoEm: agora, atualizadoPor: quem }));
         if (r.st === 'gravado') {
           res.gravadas.push(it);
-          writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', acao: 'CE gravada no Sigraweb pelo robô', processo: it.cod, detalhe: it.ce, em: agora }));
-          writes.push(wNovo('ra_alertas', norm(`cesg-${it.cod}-${it.ce}`).slice(0, 300), { tipo: 'ce', titulo: 'CE gravada no Sigraweb', processo: it.cod, navio: '', detalhe: `CE ${it.ce} gravada no campo CE Mercante do Sigraweb pelo robô`, gravidade: 'ok', requerAprovacao: false, aprovado: null, aplicado: false, status: 'novo', criadoEm: agora, de: null, para: null }));
+          it.cct = r.cct;
+          writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', acao: 'CE gravada no Sigraweb pelo robô', processo: it.cod, detalhe: it.ce + (r.cct === 'ok' ? ' · CCT consultado e salvo' : ' · CCT não consultado: ' + r.cct), em: agora }));
+          writes.push(wNovo('ra_alertas', norm(`cesg-${it.cod}-${it.ce}`).slice(0, 300), { tipo: 'ce', titulo: 'CE gravada no Sigraweb', processo: it.cod, navio: '', detalhe: `CE ${it.ce} gravada no Sigraweb pelo robô${r.cct === 'ok' ? ' e CCT Marítimo consultado (dados de transporte e carga preenchidos)' : ''}`, gravidade: 'ok', requerAprovacao: false, aprovado: null, aplicado: false, status: 'novo', criadoEm: agora, de: null, para: null }));
         }
       } else if (r.st === 'diferente') {
         res.pulados.push({ ...it, motivo: `Sigraweb já tem outra CE (${r.atual})` });
@@ -213,15 +245,15 @@
     if (writes.length) await gravar(writes);
     return res;
   }
-  const resumoCe = r => (r.gravadas.length ? `<p class="ok">✓ CE gravada no Sigraweb: ${r.gravadas.map(x => esc(x.cod) + ' (' + esc(x.ce) + ')').join(', ')}</p>` : '')
+  const resumoCe = r => (r.gravadas.length ? `<p class="ok">✓ CE gravada no Sigraweb: ${r.gravadas.map(x => esc(x.cod) + ' (' + esc(x.ce) + (x.cct === 'ok' ? ' + CCT consultado' : '') + ')').join(', ')}</p>` + (r.gravadas.some(x => x.cct && x.cct !== 'ok') ? `<p class="at">CCT não consultado em: ${r.gravadas.filter(x => x.cct && x.cct !== 'ok').map(x => esc(x.cod) + ' (' + esc(x.cct) + ')').join('; ')} — use o botão Consultar na tela.</p>` : '') : '')
     + (r.pulados.length ? `<p class="at">Não gravadas: ${r.pulados.map(x => esc(x.cod) + ' — ' + esc(x.motivo)).join('; ')}</p>` : '')
     + (r.erros.length ? `<p class="er">Falha ao gravar: ${r.erros.map(x => esc(x.cod)).join(', ')}</p>` : '');
   async function telaCes() {
     const r = pn.querySelector('#rnce-res'); if (r) r.innerHTML = '<p class="nt">Procurando no Radar as CE que faltam no Sigraweb…</p>';
     try {
       const l = await ceParaGravar();
-      r.innerHTML = l.length ? `<p><b>CE no Radar que faltam no Sigraweb (${l.length}):</b></p><ul>${l.map(x => `<li>${esc(x.cod)} — <b>${esc(x.ce)}</b> <button class="b b2" data-cegravar="${esc(x.docId)}">Gravar no Sigraweb</button></li>`).join('')}</ul>
-        ${l.length > 1 ? '<button class="b" id="rnce-gtodas">Gravar todas no Sigraweb</button>' : ''}<p class="nt">Só grava com o campo CE vazio ou "0". CE diferente nunca é sobrescrita (vira pendência).</p>` : '<p class="ok">Nenhuma CE do Radar faltando no Sigraweb ✓</p>';
+      r.innerHTML = l.length ? `<p><b>CE no Radar que faltam no Sigraweb (${l.length}):</b></p><ul>${l.map(x => `<li>${esc(x.cod)} — <b>${esc(x.ce)}</b> <button class="b b2" data-cegravar="${esc(x.docId)}">Gravar + Consultar no Sigraweb</button></li>`).join('')}</ul>
+        ${l.length > 1 ? '<button class="b" id="rnce-gtodas">Gravar + Consultar todas</button>' : ''}<p class="nt">Grava a CE (só com o campo vazio ou "0"; CE diferente nunca é sobrescrita), consulta o CCT Marítimo como o botão Consultar e salva.</p>` : '<p class="ok">Nenhuma CE do Radar faltando no Sigraweb ✓</p>';
       r.querySelectorAll('[data-cegravar]').forEach(b => b.onclick = async () => { const it = l.find(x => x.docId === b.dataset.cegravar); r.innerHTML = resumoCe(await gravarCes([it], prog)); });
       const t = r.querySelector('#rnce-gtodas'); if (t) t.onclick = async () => { r.innerHTML = resumoCe(await gravarCes(l, prog)); };
     } catch (e) { tratarErro(e); }
