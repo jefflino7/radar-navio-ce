@@ -280,5 +280,5 @@ m = enviados[-1]; h = m.get_body(("html",)).get_content()
 assert m["Subject"] == "[Aéreo] Resumo do dia 17/12 – 1 chegou · 2 pendentes", m["Subject"]
 assert "há 12 dias" in h and "#c62828" in h and "app.sigraweb.com/#/importacao/111" in h
 assert "atrasado 1 dia" in h and h.index("AI-26/9202") < h.index("AI-26/9203")
-assert EF.curto_nome("THOMAS GREG & SONS SOL., MEIOS DE PAGAMENTO E IDENTIF. LTDA").endswith("…")
+assert EF.curto_nome("EXEMPLO DE IMPORTADORA COM NOME MUITO LONGO, COMERCIO E SERVICOS LTDA").endswith("…")
 print("OK  resumo do dia do aéreo: dias desde a chegada, atraso (mais atrasado primeiro) e link do processo")
