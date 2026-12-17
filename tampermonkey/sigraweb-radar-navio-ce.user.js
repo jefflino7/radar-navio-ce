@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.4.2
+// @version      1.5.0
 // @description  Robô: busca sozinho todos os processos marítimos (MI) em andamento até o registro da DUIMP no Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -159,6 +159,74 @@
     return r.data;
   }
 
+  // ---------- CE: Radar → Sigraweb (grava no campo CE Mercante do processo) ----------
+  async function ceParaGravar() {   // processos do Radar com CE que falta no Sigraweb
+    const r = await gm('POST', `${FS}:runQuery`, { structuredQuery: {
+      from: [{ collectionId: 'ra_processos' }],
+      where: { fieldFilter: { field: { fieldPath: 'cePendenteSigraweb' }, op: 'EQUAL', value: { booleanValue: true } } },
+      select: { fields: ['codigo', 'idSigra', 'ceMercante', 'encerrado'].map(f => ({ fieldPath: f })) }, limit: 50 } }, { Authorization: 'Bearer ' + await token() });
+    return (r || []).filter(x => x.document).map(x => {
+      const f = Object.fromEntries(Object.entries(x.document.fields || {}).map(([k, v]) => [k, fromFS(v)]));
+      return { docId: x.document.name.split('/').pop(), cod: f.codigo, id: f.idSigra, ce: ceValida(f.ceMercante), encerrado: f.encerrado };
+    }).filter(x => x.id && x.ce && !x.encerrado);
+  }
+  // grava uma CE no Sigraweb pela própria função "Salvar" do Sigraweb. Só grava com o campo vazio ou "0";
+  // CE diferente nunca é sobrescrita; processo aberto na tela fica para depois (para não atrapalhar quem está editando).
+  async function gravarCe(item, emp) {
+    const inj = ng(); const PS = inj.get('ProcessoService');
+    const aberto = PS.getProcesso && PS.getProcesso();
+    if (aberto && String(aberto.id) === String(item.id)) return { st: 'aberto' };
+    try {
+      // carrega do jeito que a tela do processo carrega (mesmo objeto que o botão Salvar envia)
+      const p = await PS.carregaProcesso(item.id, true);
+      if (p.opStatusRegistro && p.opStatusRegistro !== 'Pendente') return { st: 'registrado' };
+      const atual = ceValida(p.ceMercante);
+      if (atual === item.ce) return { st: 'ja' };
+      if (atual) return { st: 'diferente', atual };
+      p.ceMercante = item.ce;
+      await PS.salvarProcesso(p);
+    } finally { PS.setProcesso(aberto); }
+    const conf = ceValida((await lerProcesso(emp, item.id)).ceMercante);   // confere relendo
+    return conf === item.ce ? { st: 'gravado' } : { st: 'falhou' };
+  }
+  async function gravarCes(lista, aoAvancar) {
+    const emp = GM_getValue('sig_emp') || 106827, agora = Date.now(), quem = 'Script Sigraweb (' + (GM_getValue('radar_email') || '') + ')';
+    const res = { gravadas: [], pulados: [], erros: [] }, writes = [];
+    for (const it of lista) {
+      aoAvancar && aoAvancar(`Gravando a CE de ${it.cod} no Sigraweb…`);
+      let r; try { r = await gravarCe(it, emp); } catch (e) { r = { st: 'falhou' }; console.warn('[Radar Navio/CE] gravar CE', it.cod, e); }
+      if (r.st === 'gravado' || r.st === 'ja') {
+        writes.push(wUpd('ra_processos', it.docId, { cePendenteSigraweb: false, ceGravadaSigrawebEm: agora, atualizadoEm: agora, atualizadoPor: quem }));
+        if (r.st === 'gravado') {
+          res.gravadas.push(it);
+          writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', acao: 'CE gravada no Sigraweb pelo robô', processo: it.cod, detalhe: it.ce, em: agora }));
+          writes.push(wNovo('ra_alertas', norm(`cesg-${it.cod}-${it.ce}`).slice(0, 300), { tipo: 'ce', titulo: 'CE gravada no Sigraweb', processo: it.cod, navio: '', detalhe: `CE ${it.ce} gravada no campo CE Mercante do Sigraweb pelo robô`, gravidade: 'ok', requerAprovacao: false, aprovado: null, aplicado: false, status: 'novo', criadoEm: agora, de: null, para: null }));
+        }
+      } else if (r.st === 'diferente') {
+        res.pulados.push({ ...it, motivo: `Sigraweb já tem outra CE (${r.atual})` });
+        writes.push(wNovo('ra_alertas', norm(`cediv-${it.cod}-${r.atual}-${it.ce}`).slice(0, 300), { tipo: 'pendencia', titulo: 'CE diferente entre Sigraweb e Radar', processo: it.cod, navio: '', detalhe: `Sigraweb ${r.atual} × Radar ${it.ce}. Nada foi sobrescrito: confira e corrija um dos dois.`, gravidade: 'erro', requerAprovacao: false, aprovado: null, aplicado: false, status: 'novo', criadoEm: agora, de: null, para: null }));
+      } else if (r.st === 'aberto') res.pulados.push({ ...it, motivo: 'processo aberto na tela agora; grava na próxima rodada' });
+      else if (r.st === 'registrado') res.pulados.push({ ...it, motivo: 'DUIMP já registrada' });
+      else res.erros.push(it);
+      await sleep(500);
+    }
+    if (writes.length) await gravar(writes);
+    return res;
+  }
+  const resumoCe = r => (r.gravadas.length ? `<p class="ok">✓ CE gravada no Sigraweb: ${r.gravadas.map(x => esc(x.cod) + ' (' + esc(x.ce) + ')').join(', ')}</p>` : '')
+    + (r.pulados.length ? `<p class="at">Não gravadas: ${r.pulados.map(x => esc(x.cod) + ' — ' + esc(x.motivo)).join('; ')}</p>` : '')
+    + (r.erros.length ? `<p class="er">Falha ao gravar: ${r.erros.map(x => esc(x.cod)).join(', ')}</p>` : '');
+  async function telaCes() {
+    const r = pn.querySelector('#rnce-res'); if (r) r.innerHTML = '<p class="nt">Procurando no Radar as CE que faltam no Sigraweb…</p>';
+    try {
+      const l = await ceParaGravar();
+      r.innerHTML = l.length ? `<p><b>CE no Radar que faltam no Sigraweb (${l.length}):</b></p><ul>${l.map(x => `<li>${esc(x.cod)} — <b>${esc(x.ce)}</b> <button class="b b2" data-cegravar="${esc(x.docId)}">Gravar no Sigraweb</button></li>`).join('')}</ul>
+        ${l.length > 1 ? '<button class="b" id="rnce-gtodas">Gravar todas no Sigraweb</button>' : ''}<p class="nt">Só grava com o campo CE vazio ou "0". CE diferente nunca é sobrescrita (vira pendência).</p>` : '<p class="ok">Nenhuma CE do Radar faltando no Sigraweb ✓</p>';
+      r.querySelectorAll('[data-cegravar]').forEach(b => b.onclick = async () => { const it = l.find(x => x.docId === b.dataset.cegravar); r.innerHTML = resumoCe(await gravarCes([it], prog)); });
+      const t = r.querySelector('#rnce-gtodas'); if (t) t.onclick = async () => { r.innerHTML = resumoCe(await gravarCes(l, prog)); };
+    } catch (e) { tratarErro(e); }
+  }
+
   // ---------- regras de sincronização ----------
   function montar(p, ex, agora, writes, rel) {
     const cod = String(p.codigo || '').toUpperCase();
@@ -277,9 +345,13 @@
       <p class="nt">Traz os processos marítimos até o registro da DUIMP. Registrou a DUIMP, o processo sai do Radar.</p>
       ${m ? '<button class="b" id="rnce-sp">Sincronizar este processo</button>' : ''}
       <label class="ck"><input type="checkbox" id="rnce-auto" ${auto ? 'checked' : ''}> Robô ligado: sincronizar sozinho a cada ${INTERVALO_AUTO_MIN} min (com o Sigraweb aberto em qualquer tela)</label>
+      <button class="b b2" id="rnce-ces" style="margin-top:6px">CE do Radar que faltam no Sigraweb</button>
+      <label class="ck"><input type="checkbox" id="rnce-gce" ${GM_getValue('radar_gravar_ce', false) ? 'checked' : ''}> Gravar sozinho a CE no Sigraweb (junto com o robô)</label>
       <div id="rnce-res">${msg || (ultimo ? resumo(ultimo) : '')}</div>
       <p class="nt"><a href="${RADAR_URL}" target="_blank" rel="noopener">Abrir o Radar</a> · <a href="#" id="rnce-sair">Sair do Radar</a></p>`;
     pn.querySelector('#rnce-auto').onchange = e => GM_setValue('radar_auto', e.target.checked);
+    pn.querySelector('#rnce-gce').onchange = e => GM_setValue('radar_gravar_ce', e.target.checked);
+    pn.querySelector('#rnce-ces').onclick = () => telaCes();
     pn.querySelector('#rnce-sair').onclick = e => { e.preventDefault(); GM_deleteValue('radar_refresh'); idToken = null; tela(); };
     pn.querySelector('#rnce-st').onclick = () => rodarTudo(false, true);
     if (m) pn.querySelector('#rnce-sp').onclick = () => rodarProcesso(m[1]);
@@ -289,8 +361,8 @@
   function resumo(r) {
     const falta = r.ceFaltaSigraweb.map(x => `<li>${esc(x.cod)} — CE <b>${esc(x.ce)}</b> <button class="b b2" data-cecopy="${esc(x.ce)}">Copiar</button>${location.hash.includes('/' + x.id) ? ` <button class="b" data-cefill="${esc(x.ce)}">Pôr no campo CE</button>` : ` <a href="#/importacao/${esc(x.id)}">abrir</a>`}</li>`).join('');
     return `<p class="ok">✓ ${r.lidos} processos sincronizados · ${r.novos.length} novos no Radar · ${r.ceTrazidas.length} CE trazidas do Sigraweb · ${(r.saiu || []).length} saíram (DUIMP registrada) · ${r.alertas.length} avisos</p>
-      ${falta ? `<p><b>CE que estão no Radar e faltam no Sigraweb:</b></p><ul>${falta}</ul><p class="nt">O Robô Sigraweb grava sozinho quando a api-key estiver ligada. Até lá, use "Pôr no campo CE" na aba Transporte e carga e salve.</p>` : ''}
-      ${r.erros.length ? `<p class="er">Falharam: ${esc(r.erros.join(', '))}</p>` : ''}`;
+      ${falta ? `<p><b>CE que estão no Radar e faltam no Sigraweb:</b></p><ul>${falta}</ul><p class="nt">Use "CE do Radar que faltam no Sigraweb" para gravar, ou ligue "Gravar sozinho a CE no Sigraweb".</p>` : ''}
+      ${r.erros.length ? `<p class="er">Falharam: ${esc(r.erros.join(', '))}</p>` : ''}${r.ces ? resumoCe(r.ces) : ''}`;
   }
   const prog = t => { const r = pn.querySelector('#rnce-res'); if (r) r.innerHTML = `<p class="nt">${esc(t)}</p>`; };
   async function rodarLista(silencioso) {
@@ -337,6 +409,9 @@
       } else {
         ultimo = await sincronizar(procs, prog, reg); ultimo.erros = erros;
         GM_setValue('radar_ultima_inc', inicio); if (completa) GM_setValue('radar_ultima_full', inicio);
+      }
+      if (GM_getValue('radar_gravar_ce', false)) {
+        try { const l = await ceParaGravar(); if (l.length) ultimo.ces = await gravarCes(l.slice(0, 20), prog); } catch (e) { console.warn('[Radar Navio/CE] CE → Sigraweb', e); }
       }
       if (!silencioso || box.classList.contains('open')) tela();
     } catch (e) { if (!silencioso) tratarErro(e); else console.warn('[Radar Navio/CE]', e); }
