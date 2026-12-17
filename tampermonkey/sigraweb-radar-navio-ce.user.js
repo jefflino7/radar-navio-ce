@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.6.0
+// @version      1.7.0
 // @description  Robô: busca sozinho todos os processos marítimos (MI) em andamento até o registro da DUIMP no Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -341,6 +341,69 @@
   }
 
   // ---------- interface ----------
+  // ===== Barra de Robôs Aduana (v1) — o mesmo bloco vai em cada robô; o primeiro que carrega cria a barra =====
+  function aduanaDock() {
+    let d = document.getElementById('aduana-dock');
+    if (d) return d;
+    if (!document.getElementById('aduana-dock-css')) {
+      const st = document.createElement('style'); st.id = 'aduana-dock-css';
+      st.textContent = `#aduana-dock{position:fixed;left:46px;bottom:10px;z-index:2147483000;display:flex;align-items:center;gap:6px;font:600 12px/1 "Segoe UI",system-ui,sans-serif}
+#aduana-dock-bar{display:flex;gap:6px;align-items:center;background:#ffffffee;border:1px solid #d5dbe5;border-radius:12px;padding:5px;box-shadow:0 4px 16px rgba(15,23,42,.16)}
+#aduana-dock.mini #aduana-dock-bar{display:none}
+.aduana-chip{display:flex;align-items:center;gap:6px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;border-radius:9px;padding:6px 10px;cursor:pointer;white-space:nowrap;border-left:4px solid var(--c,#4f46e5)}
+.aduana-chip:hover{background:#f5f7fb}.aduana-chip.on{background:var(--c,#4f46e5);color:#fff}
+.aduana-chip .bdg{min-width:16px;padding:2px 5px;border-radius:9px;background:var(--bc,#e11d48);color:#fff;font-size:10.5px;text-align:center}
+.aduana-chip .bdg:empty{display:none}
+#aduana-dock-min{border:1px solid #d5dbe5;background:#fff;border-radius:9px;width:28px;height:28px;cursor:pointer;color:#475569;font:700 14px system-ui;box-shadow:0 4px 16px rgba(15,23,42,.12)}
+.aduana-painel{position:fixed!important;left:46px!important;bottom:56px!important;top:auto!important;right:auto!important;z-index:2147483001!important;display:none!important;max-height:calc(100vh - 90px);overflow:auto}
+.aduana-painel.aberto{display:block!important}`;
+      document.head.appendChild(st);
+    }
+    d = document.createElement('div'); d.id = 'aduana-dock';
+    d.innerHTML = '<div id="aduana-dock-bar"></div><button id="aduana-dock-min" title="Recolher / mostrar os robôs">–</button>';
+    document.body.appendChild(d);
+    const mini = () => { try { return localStorage.getItem('aduana-dock-mini') === '1'; } catch (e) { return false; } };
+    const aplicar = () => { d.classList.toggle('mini', mini()); d.querySelector('#aduana-dock-min').textContent = mini() ? '🤖' : '–'; };
+    d.querySelector('#aduana-dock-min').onclick = () => { try { localStorage.setItem('aduana-dock-mini', mini() ? '0' : '1'); } catch (e) { } aplicar(); if (mini()) aduanaDockFecharTodos(); };
+    aplicar();
+    return d;
+  }
+  function aduanaDockFecharTodos() {
+    document.documentElement.dataset.aduanaDockAberto = '';
+    document.querySelectorAll('.aduana-painel.aberto').forEach(p => p.classList.remove('aberto'));
+    document.querySelectorAll('.aduana-chip.on').forEach(c => c.classList.remove('on'));
+  }
+  // id: único; icone/rotulo: texto do botão; cor: destaque; ordem: posição; painel: elemento do robô (opcional)
+  function aduanaDockBotao({ id, icone, rotulo, cor, ordem, painel, titulo, aoAbrir }) {
+    const bar = aduanaDock().querySelector('#aduana-dock-bar');
+    let b = document.getElementById('aduana-chip-' + id);
+    if (!b) {
+      b = document.createElement('button'); b.id = 'aduana-chip-' + id; b.className = 'aduana-chip'; b.type = 'button';
+      b.innerHTML = `<span>${icone || ''}</span><span class="rot"></span><span class="bdg"></span>`;
+      b.dataset.ordem = ordem || 50;
+      const depois = [...bar.children].find(x => +x.dataset.ordem > +b.dataset.ordem);
+      bar.insertBefore(b, depois || null);
+    }
+    b.style.setProperty('--c', cor || '#4f46e5');
+    b.querySelector('.rot').textContent = rotulo; b.title = titulo || rotulo;
+    if (painel) painel.classList.add('aduana-painel');
+    b.onclick = () => {
+      const jaAberto = !!(painel && painel.classList.contains('aberto'));
+      aduanaDockFecharTodos();
+      if (painel && !jaAberto) { painel.classList.add('aberto'); b.classList.add('on'); document.documentElement.dataset.aduanaDockAberto = id; aoAbrir && aoAbrir(); }
+    };
+    return {
+      botao: b,
+      badge(txt, corBadge) { const e = b.querySelector('.bdg'); e.textContent = txt == null ? '' : String(txt); e.style.setProperty('--bc', corBadge || '#e11d48'); },
+      rotulo(t) { b.querySelector('.rot').textContent = t; },
+      titulo(t) { b.title = t; },
+      abrir() { if (painel && !painel.classList.contains('aberto')) b.click(); },
+      fechar() { if (painel && painel.classList.contains('aberto')) b.click(); },
+      aberto() { return !!(painel && painel.classList.contains('aberto')); }
+    };
+  }
+  // ===== fim da Barra de Robôs Aduana =====
+
   const css = `#rnce{position:fixed;left:14px;bottom:14px;z-index:99999;font:14px/1.45 system-ui,Segoe UI,sans-serif;color:#0a2540}
   #rnce .bt{background:#0a2540;color:#fff;border:0;border-radius:22px;padding:10px 16px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px #0a254040}
   #rnce .pn{display:none;position:absolute;left:0;bottom:52px;width:380px;max-height:70vh;overflow:auto;background:#fff;border:1px solid #d5dfea;border-radius:12px;padding:14px;box-shadow:0 18px 40px #0a254033}
@@ -351,10 +414,11 @@
   #rnce ul{padding-left:18px;margin:6px 0}#rnce label.ck{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:13px}#rnce label.ck input{width:auto;margin:0}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const box = document.createElement('div'); box.id = 'rnce';
-  box.innerHTML = `<div class="pn" id="rnce-pn"></div><button class="bt" id="rnce-bt" title="Sincronizar com o Radar Navio/CE Mercante">⇄ Radar Navio/CE</button>`;
+  box.innerHTML = `<div class="pn" id="rnce-pn"></div>`;
   document.body.appendChild(box);
   const pn = box.querySelector('#rnce-pn');
-  box.querySelector('#rnce-bt').onclick = () => { box.classList.toggle('open'); tela(); };
+  // botão na Barra de Robôs Aduana (junto com os outros robôs, sem sobrepor)
+  const chip = aduanaDockBotao({ id: 'radar-navio', icone: '⇄', rotulo: 'Radar Navio/CE', cor: '#0a2540', ordem: 10, painel: box.querySelector('#rnce-pn'), titulo: 'Sincronizar com o Radar Navio/CE Mercante', aoAbrir: () => tela() });
 
   let ultimo = null;
   function tela(msg) {
@@ -409,7 +473,7 @@
         await sleep(350);
       }
       ultimo = await sincronizar(procs, prog); ultimo.erros = erros;
-      if (!silencioso || box.classList.contains('open')) tela();
+      if (!silencioso || chip.aberto()) tela();
     } catch (e) { tratarErro(e); }
   }
   async function rodarTudo(silencioso, forcarCompleta) {
@@ -445,7 +509,7 @@
       if (GM_getValue('radar_gravar_ce', false)) {
         try { const l = await ceParaGravar(); if (l.length) ultimo.ces = await gravarCes(l.slice(0, 20), prog); } catch (e) { console.warn('[Radar Navio/CE] CE → Sigraweb', e); }
       }
-      if (!silencioso || box.classList.contains('open')) tela();
+      if (!silencioso || chip.aberto()) tela();
     } catch (e) { if (!silencioso) tratarErro(e); else console.warn('[Radar Navio/CE]', e); }
     finally { GM_setValue('radar_trava', 0); }
   }
