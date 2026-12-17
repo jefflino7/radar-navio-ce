@@ -6,6 +6,7 @@ import comum as C
 import robo_porto_santos
 import robo_sigraweb
 import robo_vigia
+import email_ce
 
 
 def rodar(nome, mod):
@@ -25,4 +26,5 @@ if __name__ == "__main__":
     r1 = rodar(robo_porto_santos.ROBO, robo_porto_santos)
     r2 = rodar(robo_sigraweb.ROBO, robo_sigraweb)
     r3 = rodar(robo_vigia.ROBO, robo_vigia)
-    sys.exit(1 if (r1 or r2 or r3) else 0)
+    r4 = rodar(email_ce.ROBO, email_ce)
+    sys.exit(1 if (r1 or r2 or r3 or r4) else 0)

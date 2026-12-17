@@ -123,3 +123,7 @@ Quem não está na lista não entra. O login é separado do Radar do Canal (proj
 
 ## Custos
 GitHub (repositório público + Actions + Pages): R$ 0. Firebase (plano Spark gratuito): R$ 0 neste volume. Fontes usadas: Porto de Santos (pública) e API do Sigraweb (já contratada). Créditos do Claude: nenhum.
+
+## E-mail "CE Mercante localizada"
+
+O robô do GitHub envia sozinho, de hora em hora, um e-mail por processo cuja CE foi localizada nas últimas 24 h, pela conta noreply@aduana.org (SMTP Locaweb email-ssl.com.br:465 SSL). Destinatários: painel › Usuários › "E-mails de aviso de CE" (só o administrador). Senha da conta: segredo `SMTP_SENHA` no GitHub. Cada processo recebe o aviso uma vez só.

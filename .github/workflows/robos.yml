@@ -23,6 +23,10 @@ jobs:
       SIGRAWEB_ESCRITA: ${{ secrets.SIGRAWEB_ESCRITA }}
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      SMTP_SENHA: ${{ secrets.SMTP_SENHA }}
+      SMTP_USUARIO: noreply@aduana.org
+      SMTP_HOST: email-ssl.com.br
+      SMTP_PORTA: "465"
     steps:
       - uses: actions/checkout@v4
       - name: Verificar se a chave do Firebase foi cadastrada
@@ -36,7 +40,7 @@ jobs:
           cache-dependency-path: robos/requirements.txt
       - if: env.FIREBASE_SA != ''
         run: pip install -r robos/requirements.txt
-      - name: Robôs Porto de Santos, Sigraweb e Vigia
+      - name: Robôs Porto de Santos, Sigraweb, Vigia e e-mail de CE
         if: env.FIREBASE_SA != ''
         working-directory: robos
         run: python rodar_todos.py

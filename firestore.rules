@@ -38,6 +38,9 @@ service cloud.firestore {
     match /ra_robos/{id} {
       allow read: if raLer();
     }
+    match /ra_config/{id} {
+      allow read, write: if raAdmin();    // e-mails de aviso (só o administrador)
+    }
     match /ra_cadastro_navios/{imo} {
       allow read: if raLer();
       allow write: if raEditar();

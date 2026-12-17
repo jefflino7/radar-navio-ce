@@ -223,3 +223,24 @@ av = fake.collection(C.COL_ALERTAS).data["eta-velho"]
 assert av["aprovado"] is False and av["status"] == "resolvido", av
 assert len([a for a in fake.collection(C.COL_ALERTAS).data.values() if a["tipo"] == "eta"]) == n_antes
 print("OK  alteração de ETA com data antiga descartada sozinha, sem criar nova")
+
+# ---------- e-mail "CE Mercante localizada" ----------
+import email_ce as EM  # noqa: E402
+enviados = []
+EM.enviar_smtp = lambda msg: enviados.append(msg)
+agora3 = C.agora_ms()
+procs.document("MI269010").set({"codigo": "MI-26/9010", "navio": "CAPE KORTIA", "imo": "9727613", "bandeira": "MALTESA",
+    "importador": "IMPORTADOR EXEMPLO LTDA", "bl": "EMSSZ0026", "ceMercante": "152605410930413", "ceLocalizadaEm": agora3 - H,
+    "ceSituacao": "MANIFESTADA", "ceFonte": "Siscomex Carga", "etaAtual": agora3 + 24 * H, "cePendenteSigraweb": True})
+procs.document("MI269011").set({"codigo": "MI-26/9011", "navio": "X", "ceMercante": "152605410930999", "ceLocalizadaEm": agora3 - 5 * 24 * H})
+procs.data["MI260001"]["ceEmailEnviadoEm"] = agora3  # já avisado antes
+fake.collection("ra_config").document("emails").set({"cePara": ["operacionalimp@aduana.org"], "ceCc": ["internacional@aduana.org"]})
+EM.executar()
+assert len(enviados) == 1, [m["Subject"] for m in enviados]
+m = enviados[0]
+assert "MI-26/9010" in m["Subject"] and m["To"] == "operacionalimp@aduana.org" and m["Cc"] == "internacional@aduana.org", (m["Subject"], m["To"])
+assert "152605410930413" in m.get_body(("html",)).get_content()
+assert procs.data["MI269010"].get("ceEmailEnviadoEm")
+EM.executar()
+assert len(enviados) == 1
+print("OK  e-mail de CE: 1 enviado (CE antiga ignorada), sem repetir na 2ª rodada")

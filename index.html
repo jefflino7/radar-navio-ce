@@ -491,6 +491,11 @@ async function setUsuario(id,d){
  else{const i=usuarios.findIndex(u=>u.id===id);i>=0?usuarios[i]={...usuarios[i],...d}:usuarios.push({id,...d});render()}
 }
 document.addEventListener('submit',async e=>{
+ if(e.target.id==='fMail'){e.preventDefault();const f=new FormData(e.target),lista=t=>String(t||'').split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  const d={cePara:lista(f.get('para')),ceCc:lista(f.get('cc')),ceAtivo:!!f.get('ativo'),atualizadoPor:user?.email||'demonstração',atualizadoEm:Date.now()};
+  if(!d.cePara.length){$('mailRes').textContent='Informe pelo menos um e-mail em "Para".';return}
+  try{if(MODE==='live')await db.collection('ra_config').doc('emails').set(d,{merge:true});cfgEmails={...cfgEmails,...d};await logUser('alterou os e-mails de aviso de CE','',d.cePara.join(', '));$('mailRes').textContent='Salvo ✓'}catch(err){$('mailRes').textContent='Erro ao salvar: '+(err.code||err.message)}
+  return}
  if(e.target.id==='fCad'){e.preventDefault();if(!podeEditar()){toast('Seu perfil é só de consulta');return}const f=new FormData(e.target);const n={imo:f.get('imo'),navio:f.get('navio'),bandeira:f.get('bandeira')};if(await salvarCad([n])){await logUser('salvou navio no cadastro','',n.imo+' '+n.navio.toUpperCase());e.target.reset();toast('Navio salvo')}else toast('IMO precisa ter 7 dígitos');return}
  if(e.target.id!=='fUsr')return;e.preventDefault();
  const f=new FormData(e.target),email=f.get('email').trim().toLowerCase(),senha=f.get('senha').trim(),res=$('usrRes');res.textContent='Cadastrando…';
@@ -674,6 +679,7 @@ async function salvarCad(lista){
 }
 function vUsuarios(){
  if(perfil!=='admin'){$('v-usuarios').innerHTML='<p class="empty card">Somente o administrador vê esta tela.</p>';return}
+ if(!cfgEmailsLido){cfgEmailsLido=true;carregarCfgEmails().then(()=>{if(location.hash==='#usuarios')vUsuarios()})}
  const lst=[...usuarios].sort((a,b)=>(a.nome||a.id).localeCompare(b.nome||b.id));
  $('v-usuarios').innerHTML=`<div class="grid2"><div class="card"><h2>Usuários do Radar</h2><p class="note">Só quem está nesta lista (e ativo) entra no sistema. Administrador: ${esc(ADMINS.join(', '))}.</p>
  <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th></th></tr></thead><tbody>
@@ -684,8 +690,17 @@ function vUsuarios(){
   <label>Senha inicial (mín. 6 caracteres)<input name="senha" type="text" minlength="6" placeholder="em branco: ele recebe um e-mail para criar a senha"></label>
   <label>Perfil<select name="perfil"><option value="operacional">Operacional — aprova ETA, resolve pendências, importa</option><option value="consulta">Consulta — só visualiza</option><option value="admin">Administrador</option></select></label>
   <button class="b p">Cadastrar</button><p class="note" id="usrRes"></p></form>
-  <p class="note">Recomendado: deixe a senha em branco. O colaborador recebe um e-mail do Firebase para criar a própria senha (ninguém mais fica sabendo). O login do Radar Navio é separado do Radar do Canal. Para trocar a senha depois, use "Enviar troca de senha".</p></div></div>`;
+  <p class="note">Recomendado: deixe a senha em branco. O colaborador recebe um e-mail do Firebase para criar a própria senha (ninguém mais fica sabendo). O login do Radar Navio é separado do Radar do Canal. Para trocar a senha depois, use "Enviar troca de senha".</p></div></div>
+ <div class="card" style="margin-top:16px"><h2>E-mails de aviso de CE</h2>
+  <p class="note">Quando a CE Mercante de um processo é localizada, o robô envia sozinho um e-mail por processo pela conta <b>noreply@aduana.org</b>. Um e-mail por linha ou separados por vírgula.</p>
+  <form class="form" id="fMail" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+  <label>Para<textarea name="para" rows="4" placeholder="operacionalimp@aduana.org">${esc((cfgEmails.cePara||['operacionalimp@aduana.org']).join('\n'))}</textarea></label>
+  <label>Cópia (CC)<textarea name="cc" rows="4" placeholder="internacional@aduana.org">${esc((cfgEmails.ceCc||['internacional@aduana.org']).join('\n'))}</textarea></label>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="ativo" ${cfgEmails.ceAtivo===false?'':'checked'} style="width:auto"> Enviar e-mail quando a CE for localizada</label>
+  <div><button class="b p">Salvar e-mails</button> <span class="note" id="mailRes">${cfgEmails.atualizadoPor?'Salvo por '+esc(cfgEmails.atualizadoPor)+' em '+fDH(cfgEmails.atualizadoEm):''}</span></div></form></div>`;
 }
+let cfgEmails={},cfgEmailsLido=false;
+async function carregarCfgEmails(){try{if(MODE==='live'){const d=await db.collection('ra_config').doc('emails').get();cfgEmails=d.exists?d.data():{}}}catch(e){cfgEmails={}}}
 let resumoMostrado=false;
 function resumo(force){
  if(!force&&resumoMostrado)return;
