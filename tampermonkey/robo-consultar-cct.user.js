@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Robô Consultar CCT – Sigraweb (Aduana)
 // @namespace    aduana.jl
-// @version      1.5
-// @description  Clica no "Consultar" (CCT Marítimo / CCT Aéreo) dos processos sem chegada ou sem presença, para o Sigraweb puxar Embarque, Chegada no Brasil, Chegada no Local de Despacho e Presença de Carga. No aéreo, manda por e-mail (noreply@aduana.org) um resumo agrupado de cada rodada com novidade. Roda no seu navegador: não usa créditos do Claude.
-// @author       Jefferson Lino
+// @version      2.0
+// @description  Um robô só, em duas abas. No Sigraweb: clica no "Consultar" (CCT Marítimo / CCT Aéreo) dos processos sem chegada ou sem presença e manda o resumo do aéreo por e-mail (noreply@aduana.org). No Portal Único (aba logada com o certificado): consulta a Situação Atual da carga dos HAWBs aéreos em andamento (recepcionada, local, bloqueio, PG FRETE) e avisa quando muda. Roda no seu navegador: não usa créditos do Claude.
+// @author       Jeferson Lino
 // @match        https://app.sigraweb.com/*
+// @match        https://portalunico.siscomex.gov.br/ccta/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -15,13 +16,15 @@
 // @connect      firestore.googleapis.com
 // @downloadURL  https://jefflino7.github.io/radar-navio-ce/tampermonkey/robo-consultar-cct.user.js
 // @updateURL    https://jefflino7.github.io/radar-navio-ce/tampermonkey/robo-consultar-cct.user.js
-// @run-at       document-idle
+// @run-at       document-start
 // ==/UserScript==
 
 (function () {
   'use strict';
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  const NO_PORTAL = location.hostname === 'portalunico.siscomex.gov.br';
+  if (NO_PORTAL) puGancho();   // precisa entrar antes do Portal fazer as consultas dele
   const API = 'https://api.sigraweb.com';
   // Radar Navio/CE (aduana-radar-navio): só para deixar o resumo do aéreo na fila de e-mails
   const FB_KEY = 'AIzaSyCQ2cAMlUIt2c6Re9UZyI8KWBCca8FL9Hc';
@@ -213,29 +216,24 @@
     return fila.length;
   }
 
-  // ---------- lista do aéreo para o script do Portal Único (Situação Atual da carga) ----------
-  // Publica no Radar (ra_aereo) os processos aéreos com HAWB, embarcados e sem DUIMP registrada.
-  // Só grava o que mudou: processo novo, HAWB alterado, importador descoberto ou processo que saiu da lista.
+  // ---------- lista do aéreo para a aba do Portal Único (mesmo robô, outra aba) ----------
+  // Processos aéreos com HAWB, embarcados e sem DUIMP registrada. Fica guardada no próprio Tampermonkey
+  // (vale para as duas abas); não grava no Firebase.
   async function publicarAereo() {
-    if (!GM_getValue('radar_refresh')) return;
     const rows = await listar([
       { coluna: 'dt_embarque', op: 'PREENCHIDO' },
       { coluna: P + 'dt_registro', op: 'NÃO PREENCHIDO' }
     ]);
-    const pub = S.aereoPub || {}, imp = S.impAereo || {}, agora = Date.now(), writes = [], atuais = {};
+    const imp = S.impAereo || {}, lista = {};
     rows.forEach(r => {
       if (!/a[ée]re/i.test(r['-public-id_modal.-global-sx_modal.id.nome'] || '')) return;
       const hawb = String(r.doc_carga || '').trim().toUpperCase();
       if (!hawb) return;
-      const id = String(r.id), nomeImp = imp[id] || '';
-      atuais[id] = hawb + '|' + nomeImp;
-      if (pub[id] === atuais[id]) return;
-      writes.push(wUpd('ra_aereo', id, Object.assign({ idSigra: r.id, codigo: r[P + 'codigo'] || '', docCarga: hawb, ativo: true, atualizadoEm: agora }, nomeImp ? { importador: nomeImp } : {})));
+      lista[String(r.id)] = { codigo: r[P + 'codigo'] || '', docCarga: hawb, importador: imp[String(r.id)] || '' };
     });
-    Object.keys(pub).forEach(id => { if (!atuais[id]) writes.push(wUpd('ra_aereo', id, { ativo: false, atualizadoEm: agora, saiu: 'DUIMP registrada ou processo encerrado' })); });
-    if (writes.length) await gravar(writes);
-    S.aereoPub = atuais; salvar();
+    GM_setValue('cct_aereo_lista', JSON.stringify({ em: Date.now(), lista }));
   }
+  const sitGuardada = id => { try { const x = (JSON.parse(GM_getValue('cct_aereo_sit') || '{}'))[String(id)]; return x && x.sit && !x.sit.entregue ? x.sit : null; } catch (e) { return null; } };
 
   // ---------- consulta CCT de um processo ----------
   async function consultar(item) {
@@ -313,7 +311,7 @@
     if (!GM_getValue('radar_refresh')) { msg('E-mail do aéreo: entre no Radar (no painel deste robô) para enviar os resumos.'); return; }
     sincronizar();
     const aereo = feitos.filter(f => f.ok && f.tipo === 'cct-aereo');
-    const base = f => ({ id: f.id || '', codigo: f.codigo, importador: f.importador || '', docCarga: f.docCarga || '' });
+    const base = f => { const o = { id: f.id || '', codigo: f.codigo, importador: f.importador || '', docCarga: f.docCarga || '' }; const st = sitGuardada(f.id); if (st) o.sit = st; return o; };
     const chegadas = aereo.filter(f => (f.mudou || []).includes('chegada') && f.depois.chegada).map(f => Object.assign(base(f), { chegada: curto(f.depois.chegada), chegadaIso: iso(f.depois.chegada), localDespacho: curto(f.depois.localDespacho) }));
     const presencas = aereo.filter(f => (f.mudou || []).includes('presenca') && f.depois.presenca).map(f => Object.assign(base(f), { chegada: curto(f.depois.chegada || f.antes.chegada), chegadaIso: iso(f.depois.chegada || f.antes.chegada), presenca: curto(f.depois.presenca) }));
     const hoje = new Date().toLocaleDateString('pt-BR'), agora = new Date();
@@ -513,7 +511,7 @@
     q('#rc-ini').onclick = () => rodar().catch(e => { S.rodando = false; salvar(); desenhar(); soltarTrava(); msg('Erro: ' + (e.status || e.message || e)); });
     q('#rc-pau').onclick = () => { S.pausado = true; salvar(); msg('Pausando depois do processo atual…'); };
     q('#rc-rel').onclick = relatorio;
-    q('#rc-zer').onclick = () => { if (S.rodando) return; if (confirm('Zerar fila e resultados do robô?')) { const { cfg, rodadasAuto, diaAereo, atencaoAereoDia, aereoPub, impAereo } = S; S = Object.assign(padrao(), { cfg, rodadasAuto, diaAereo, atencaoAereoDia, aereoPub, impAereo }); /* zerar não refaz as rodadas nem os e-mails do dia */ salvar(); desenhar(); msg('Zerado.'); } };
+    q('#rc-zer').onclick = () => { if (S.rodando) return; if (confirm('Zerar fila e resultados do robô?')) { const { cfg, rodadasAuto, diaAereo, atencaoAereoDia, impAereo } = S; S = Object.assign(padrao(), { cfg, rodadasAuto, diaAereo, atencaoAereoDia, impAereo }); /* zerar não refaz as rodadas nem os e-mails do dia */ salvar(); desenhar(); msg('Zerado.'); } };
     q('#rc-dias').onchange = e => { S.cfg.diasEta = Number(e.target.value) || 0; salvar(); };
     q('#rc-lim').onchange = e => { S.cfg.limite = Number(e.target.value) || 0; salvar(); };
     q('#rc-hor').onchange = e => { S.cfg.horarios = e.target.value; salvar(); };
@@ -539,6 +537,203 @@
     d.querySelector('#rc-ent').onclick = async () => { try { await entrar(d.querySelector('#rc-em').value.trim(), d.querySelector('#rc-pw').value); telaRadar(); } catch (e) { telaRadar('E-mail ou senha inválidos.'); } };
   }
 
-  const espera = setInterval(() => { if (document.body && inj()) { clearInterval(espera); montar(); } }, 1500);
-  setInterval(verificarAuto, 60000);
+  // =====================================================================
+  // ABA DO PORTAL ÚNICO — Situação Atual da carga (aéreo)
+  // Usa a sessão do certificado desta aba (cookie + X-CSRF-Token). Na 1ª vez,
+  // aprende a busca pelo HAWB com uma consulta sua em "Gerenciar Cargas".
+  // =====================================================================
+  const PU_BACK = '/ccta-backend/api';
+  const PU_LOCK = 'cctPortal_lock';
+  const PU_INTERVALO_MIN = 60, PU_HORA_INI = 7, PU_HORA_FIM = 19;
+  const p2 = n => String(n).padStart(2, '0');
+  const puCurto = v => { const d = new Date(v); return isNaN(d) ? '' : `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const puJSON = (k, def) => { try { return JSON.parse(GM_getValue(k) || 'null') || def; } catch (e) { return def; } };
+  let puUltimaBusca = null, puRodando = false, puBox = null, puChip = null;
+  const PU_ABA = Math.random().toString(36).slice(2);
+
+  function puCaminho(obj, alvo, cam = []) {                 // onde está o id da carga na resposta da busca
+    if (obj == null) return null;
+    if (typeof obj !== 'object') return String(obj) === String(alvo) ? cam : null;
+    for (const k of Object.keys(obj)) { const r = puCaminho(obj[k], alvo, cam.concat(Array.isArray(obj) ? 0 : k)); if (r) return r; }
+    return null;
+  }
+  function puObservar(url, texto) {
+    try {
+      const u = String(url);
+      const mb = u.match(/\/ccta-backend\/api\/(.+?)\/([A-Za-z0-9-]{5,})\?situacao=([A-Z])/);
+      if (mb && !/detalhe/.test(u)) { puUltimaBusca = { hawb: mb[2], url: u, json: JSON.parse(texto) }; return; }
+      const md = u.match(/\/ccta-backend\/api\/carga\/(\d+)\/detalhe/);
+      if (md && puUltimaBusca) {
+        const cam = puCaminho(puUltimaBusca.json, md[1]);
+        const base = puUltimaBusca.url.replace(/^https?:\/\/[^/]+/, ''), i = base.indexOf(puUltimaBusca.hawb);
+        if (cam && i >= 0) {
+          GM_setValue('pu_busca', JSON.stringify({ tpl: base.slice(0, i) + '{HAWB}' + base.slice(i + puUltimaBusca.hawb.length), caminho: cam, em: Date.now() }));
+          puMsg('Aprendi a busca do Portal. Já posso consultar sozinho.'); puDesenhar();
+        }
+        puUltimaBusca = null;
+      }
+    } catch (e) { }
+  }
+  function puGancho() {
+    const X = W.XMLHttpRequest && W.XMLHttpRequest.prototype;
+    if (!X || X.__aduanaPU) return;
+    X.__aduanaPU = true;
+    const open = X.open;
+    X.open = function (m, u) { this.__puUrl = u; this.addEventListener('load', () => { if (this.status === 200 && typeof this.responseText === 'string') puObservar(this.__puUrl, this.responseText); }); return open.apply(this, arguments); };
+  }
+  function puGet(caminho) {
+    return new Promise((ok, no) => {
+      const x = new W.XMLHttpRequest();
+      x.open('GET', caminho);
+      x.setRequestHeader('Accept', 'application/json, text/plain, */*');
+      const c = W.localStorage.getItem('pcmx-csrf'); if (c) x.setRequestHeader('X-CSRF-Token', c);
+      x.onload = () => {
+        let j = null; try { j = JSON.parse(x.responseText); } catch (e) { }
+        if (x.status === 401 || x.status === 403) return no({ sessao: true, status: x.status });
+        x.status >= 200 && x.status < 300 ? ok(j) : no({ status: x.status, body: j });
+      };
+      x.onerror = () => no({ status: 0 });
+      x.send();
+    });
+  }
+  async function puIdCarga(hawb) {
+    const b = puJSON('pu_busca', null); if (!b) throw new Error('APRENDER');
+    let j;
+    try { j = await puGet(b.tpl.replace('{HAWB}', encodeURIComponent(hawb))); }
+    catch (e) { if ([400, 404, 422].includes(e.status)) return null; throw e; }
+    let v = j; for (const k of b.caminho) { if (v == null) break; v = Array.isArray(v) ? v[0] : v[k]; }
+    return v == null || v === '' ? null : v;
+  }
+  // Mesmos dados da aba "Situação Atual" de Detalhar carga
+  function puSituacao(d) {
+    const sit = (d && d.situacao) || {};
+    const est = (sit.estoques || []).slice().sort((a, b) => String(b.dataHoraSituacao || '').localeCompare(String(a.dataHoraSituacao || '')))[0];
+    const info = (((d || {}).informacaoGeral || {}).dadosConhecimento || {}).info || {};
+    const bq = (d && d.bloqueado) || null, bqTxt = bq ? (bq.enumeracao || '') + ' ' + (bq.valor || '') : '';
+    const frete = (((d || {}).informacaoGeral || {}).frete) || {};
+    const saidas = sit.documentosSaida || [];
+    const situacao = est && est.situacao ? est.situacao.valor : 'Aguardando recepção';
+    const partida = (((d || {}).partidas || {}).internacionais || [])[0] || {};
+    return {
+      situacao,
+      carregamento: est && est.situacaoCarregamento ? est.situacaoCarregamento.valor : '',
+      local: (info.aeroportoDestino && info.aeroportoDestino.descricao) || (est && est.detalhe && est.detalhe.ra ? est.detalhe.ra.valor : ''),
+      quando: est ? puCurto(est.dataHoraSituacao) : (partida.dataChegadaReal ? 'voo chegou ' + puCurto(partida.dataChegadaReal) : ''),
+      bloqueado: /BLOQ/i.test(bqTxt) && !/SEM_BLOQ|DESBLOQ|NAO_BLOQ|N[ÃA]O BLOQ|SEM BLOQ/i.test(bqTxt),
+      pgFrete: String(frete.pendenciaPagamento || '').toUpperCase() === 'S',
+      divergencia: !!(est && (est.divergencias || []).length),
+      entregue: /entreg/i.test(situacao) || saidas.length > 0
+    };
+  }
+  const puChave = s => s ? [s.situacao, s.bloqueado ? 'B' : '', s.divergencia ? 'D' : '', s.pgFrete ? 'F' : ''].join('|') : '';
+  const puTexto = s => s ? s.situacao + (s.bloqueado ? ' · bloqueado' : '') + (s.divergencia ? ' · divergência' : '') : '';
+  function puTrava() {
+    try { const l = JSON.parse(localStorage.getItem(PU_LOCK) || 'null'); if (l && l.ate > Date.now() && l.aba !== PU_ABA) return false;
+      localStorage.setItem(PU_LOCK, JSON.stringify({ aba: PU_ABA, ate: Date.now() + 120000 })); return true; } catch (e) { return true; }
+  }
+  async function puVolta() {
+    if (puRodando) return;
+    const L = puJSON('cct_aereo_lista', null);
+    if (!L || !L.lista) { puMsg('Ainda não tenho a lista do aéreo: abra o Sigraweb e rode a Triagem do Robô CCT.'); return; }
+    if (!puJSON('pu_busca', null)) { puMsg('Falta 1 passo: faça uma consulta em Gerenciar Cargas e abra a carga. Eu aprendo a busca com ela.'); return; }
+    if (!puTrava()) { puMsg('Outra aba do Portal já está consultando.'); return; }
+    puRodando = true; puDesenhar();
+    const guard = puJSON('cct_aereo_sit', {}), mudancas = [], writes = [], agora = Date.now();
+    const ids = Object.keys(L.lista).filter(id => !(guard[id] && guard[id].sit && guard[id].sit.entregue));
+    let n = 0, sem = 0, erros = 0;
+    try {
+      for (const id of ids) {
+        const p = L.lista[id], g = guard[id] || {};
+        puTrava(); puMsg(`Consultando ${p.codigo} · ${p.docCarga} (${++n}/${ids.length})…`);
+        try {
+          let cid = g.cargaId && g.cargaHawb === p.docCarga ? g.cargaId : await puIdCarga(p.docCarga);
+          if (!cid) { sem++; await dorme(1200); continue; }
+          const s = puSituacao(await puGet(`${PU_BACK}/carga/${cid}/detalhe`));
+          if (puChave(s) !== puChave(g.sit)) {
+            if (g.sit && !s.entregue) mudancas.push({ id, codigo: p.codigo, importador: p.importador || '', docCarga: p.docCarga, sitAntes: puTexto(g.sit), sit: s });
+            if (GM_getValue('radar_refresh')) writes.push(wUpd('ra_aereo', id, { codigo: p.codigo, docCarga: p.docCarga, importador: p.importador || '', sit: s, sitEm: agora, ativo: !s.entregue }));
+          }
+          guard[id] = { sit: s, cargaId: String(cid), cargaHawb: p.docCarga, em: agora };
+        } catch (e) {
+          if (e && e.sessao) { puMsg('A sessão do Portal caiu. Entre de novo com o certificado; o robô continua sozinho depois.'); break; }
+          if (e && e.message === 'APRENDER') { GM_deleteValue('pu_busca'); puMsg('Preciso reaprender a busca: faça uma consulta em Gerenciar Cargas.'); break; }
+          erros++;
+        }
+        await dorme(1200);
+      }
+      Object.keys(guard).forEach(id => { if (!L.lista[id]) delete guard[id]; });   // DUIMP registrada: sai
+      GM_setValue('cct_aereo_sit', JSON.stringify(guard));
+      if (writes.length) await gravar(writes);
+      if (mudancas.length && GM_getValue('radar_refresh')) {
+        const d = new Date();
+        await gravar([wNovo('ra_email_fila', idAuto(), { tipo: 'cct-aereo', origem: 'portal-unico', enviado: false, data: d.toLocaleDateString('pt-BR'), rodada: `${p2(d.getHours())}:${p2(d.getMinutes())}`,
+          chegadas: [], presencas: [], atencao: [], mudancas, criadoEm: Date.now(), criadoPor: GM_getValue('radar_email') || '' })]);
+      }
+      GM_setValue('pu_ultima', JSON.stringify({ em: Date.now(), txt: `${n} consultados · ${mudancas.length} mudança(s)` + (sem ? ` · ${sem} HAWB não achado(s)` : '') + (erros ? ` · ${erros} erro(s)` : '') }));
+      puMsg('Volta concluída.' + (mudancas.length ? ' E-mail das mudanças na fila (sai em até 1 hora).' : ''));
+    } catch (e) {
+      puMsg(e && e.message === 'LOGIN' ? 'Entre no Radar (abaixo).' : 'Erro: ' + ((e && (e.message || e.status)) || e));
+    } finally { puRodando = false; try { localStorage.removeItem(PU_LOCK); } catch (e) { } puDesenhar(); }
+  }
+  function puMsg(t) { const e = puBox && puBox.querySelector('#pu-msg'); if (e) e.textContent = t; }
+  function puDesenhar() {
+    if (!puBox) return;
+    const b = puJSON('pu_busca', null), u = puJSON('pu_ultima', null), L = puJSON('cct_aereo_lista', null), g = puJSON('cct_aereo_sit', {});
+    const nLista = L ? Object.keys(L.lista || {}).length : 0, nBloq = Object.values(g).filter(x => x.sit && x.sit.bloqueado && !x.sit.entregue).length;
+    puBox.querySelector('#pu-estado').innerHTML =
+      (b ? '<span style="color:#137a3a">✓ Busca aprendida</span>' : '<span style="color:#b45309">Faça 1 consulta em Gerenciar Cargas e abra a carga para eu aprender a busca</span>') +
+      '<br><b>' + nLista + '</b> HAWB(s) aéreos na lista' + (L ? ' (do Sigraweb, ' + esc(puCurto(L.em)) + ')' : ' — rode a Triagem no Sigraweb') + (nBloq ? ' · <b style="color:#c62828">' + nBloq + ' bloqueado(s)</b>' : '') +
+      '<br>Última volta: ' + (u ? esc(puCurto(u.em) + ' · ' + u.txt) : '—');
+    puBox.querySelector('#pu-ir').disabled = puRodando;
+    puBox.querySelector('#pu-auto').checked = GM_getValue('pu_auto', true);
+    if (puChip) puChip.badge(puRodando ? '…' : (nBloq || ''), puRodando ? '#6425d1' : '#c62828');
+  }
+  function puRadar(erro) {
+    const d = puBox.querySelector('#pu-radar');
+    if (GM_getValue('radar_refresh')) {
+      d.innerHTML = '<span style="color:#137a3a">✓ Conectado ao Radar como ' + esc(GM_getValue('radar_email') || '') + '</span>';
+      return;
+    }
+    d.innerHTML = '<div style="color:#555;margin-bottom:4px">Entre com o login do Radar Navio/CE (o mesmo vale para a aba do Sigraweb):</div>' +
+      '<input id="pu-em" type="email" placeholder="E-mail" style="width:100%;margin-bottom:4px" value="' + esc(GM_getValue('radar_email') || '') + '">' +
+      '<input id="pu-pw" type="password" placeholder="Senha" style="width:100%;margin-bottom:4px">' +
+      '<button id="pu-ent" style="padding:4px 8px;border:1px solid #c9bdf0;border-radius:6px;background:#f6f3ff;cursor:pointer">Entrar</button> <span style="color:#b42318">' + esc(erro || '') + '</span>';
+    d.querySelector('#pu-ent').onclick = async () => { try { await entrar(d.querySelector('#pu-em').value.trim(), d.querySelector('#pu-pw').value); puRadar(); } catch (e) { puRadar('E-mail ou senha inválidos.'); } };
+  }
+  function puMontar() {
+    if (puBox || !document.body) return;
+    puBox = document.createElement('div');
+    puBox.style.cssText = 'width:330px;background:#fff;border:1px solid #c9bdf0;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.18);font:12px Segoe UI,Arial,sans-serif;color:#1f2937';
+    puBox.innerHTML =
+      '<div id="pu-top" style="background:#6425d1;color:#fff;padding:7px 10px;border-radius:10px 10px 0 0;cursor:pointer"><b>Robô Consultar CCT · Portal Único</b></div>' +
+      '<div style="padding:9px 10px;display:grid;gap:7px">' +
+      '<div style="color:#555">Situação Atual da carga dos HAWBs aéreos em andamento (lista vinda do Sigraweb). Carga Entregue sai do acompanhamento.</div>' +
+      '<div id="pu-estado"></div><div id="pu-msg" style="color:#555;min-height:16px"></div>' +
+      '<div style="display:flex;gap:8px;align-items:center"><button id="pu-ir" style="padding:4px 8px;border:1px solid #c9bdf0;border-radius:6px;background:#f6f3ff;cursor:pointer">Consultar agora</button>' +
+      '<label style="display:flex;gap:4px;align-items:center"><input id="pu-auto" type="checkbox"> Automático (1×/hora, 7h–19h)</label></div>' +
+      '<div id="pu-radar" style="border-top:1px solid #eee;padding-top:6px"></div>' +
+      '<div style="color:#777">Deixe esta aba do Portal aberta e logada. Não usa créditos do Claude.</div></div>';
+    document.body.appendChild(puBox);
+    puChip = aduanaDockBotao({ id: 'consultar-cct', icone: '🔎', rotulo: 'CCT', cor: '#6425d1', ordem: 20, painel: puBox, titulo: 'Robô Consultar CCT · Situação da carga (Portal Único)', aoAbrir: puDesenhar });
+    puBox.querySelector('#pu-top').onclick = () => puChip.fechar();
+    puBox.querySelector('#pu-ir').onclick = () => puVolta();
+    puBox.querySelector('#pu-auto').onchange = e => { GM_setValue('pu_auto', e.target.checked); };
+    puRadar(); puDesenhar();
+  }
+
+  if (NO_PORTAL) {
+    const espera = setInterval(() => { if (document.body) { clearInterval(espera); puMontar(); } }, 1000);
+    setInterval(() => {
+      if (puRodando || !GM_getValue('pu_auto', true)) return;
+      const h = new Date().getHours(); if (h < PU_HORA_INI || h >= PU_HORA_FIM) return;
+      const u = puJSON('pu_ultima', null); if (u && Date.now() - u.em < PU_INTERVALO_MIN * 60000) return;
+      if (puJSON('pu_busca', null) && puJSON('cct_aereo_lista', null)) puVolta();
+    }, 60000);
+  } else {
+    const espera = setInterval(() => { if (document.body && inj()) { clearInterval(espera); montar(); } }, 1500);
+    setInterval(verificarAuto, 60000);
+  }
+
+  // para testes (node)
+  try { if (typeof module !== 'undefined' && module.exports) module.exports = { puSituacao, puCaminho, puObservar, puChave }; } catch (e) { }
 })();

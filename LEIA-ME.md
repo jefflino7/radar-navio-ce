@@ -135,12 +135,13 @@ Instale: https://jefflino7.github.io/radar-navio-ce/tampermonkey/robo-consultar-
 Consulta o CCT (aéreo pelo HAWB, marítimo pela CE) dos processos sem chegada ou sem presença, nos horários do painel (padrão 08, 10, 12, 14, 16 e 18 h). No aéreo, ao fim de cada rodada com chegada ou presença nova, deixa um resumo na fila `ra_email_fila`; o robô do GitHub envia um e-mail agrupado pela noreply@aduana.org (destinatários no painel › Usuários › E-mails de aviso). "Precisam de atenção" (sem HAWB, ETA vencido) vai uma vez por dia. Precisa entrar com o login do Radar no painel do robô.
 
 
-## Robô Situação da Carga – Portal Único (aéreo)
+## Robô Consultar CCT 2.0 — um robô, duas abas (Sigraweb + Portal Único)
 
-Script do Tampermonkey: `tampermonkey/portalunico-situacao-carga.user.js` (instalar pelo link do GitHub Pages).
+Script único: `tampermonkey/robo-consultar-cct.user.js` (o antigo `portalunico-situacao-carga.user.js` foi substituído e pode ser removido).
 
-- O **Robô Consultar CCT (1.5+)** publica no Radar (`ra_aereo`) os processos aéreos com HAWB, embarcados e sem DUIMP registrada.
-- Numa aba do **Portal Único logada com o certificado**, este script consulta a **Situação Atual** de cada HAWB (1×/hora, 7h–19h, ou "Consultar agora") e grava em `ra_aereo`: situação, carregamento, local, data/hora, bloqueio, PG FRETE, divergência.
-- Na primeira vez, faça **uma consulta normal** em Gerenciar Cargas e abra a carga: o script aprende o endereço da busca. Usa a sessão do próprio navegador (cookie + `X-CSRF-Token`); nada sai do computador, exceto o resultado gravado no Radar.
+- **Aba do Sigraweb:** consulta o CCT (marítimo/aéreo) nos horários, manda o resumo do aéreo por e-mail e monta a lista dos processos **aéreos** com HAWB, embarcados e sem DUIMP registrada. A lista fica guardada no próprio Tampermonkey (vale para as duas abas), sem gravar no Firebase.
+- **Aba do Portal Único (logada com o certificado):** o mesmo robô (botão 🔎 CCT na barra) consulta a **Situação Atual** de cada HAWB da lista, 1×/hora das 7h às 19h ou em "Consultar agora": situação, carregamento, local, data/hora, bloqueio, PG FRETE, divergência.
+- Na primeira vez, faça **uma consulta normal** em Gerenciar Cargas e abra a carga: o robô aprende o endereço da busca. Usa a sessão do próprio navegador (cookie + `X-CSRF-Token`).
+- Um só login do Radar para as duas abas.
+- Grava em `ra_aereo/{id Sigraweb}` só quando a situação muda (o robô do GitHub usa isso no e-mail). Mudança de situação vira aviso na `ra_email_fila`.
 - Carga **Entregue** sai do acompanhamento e não aparece no e-mail.
-- Mudança de situação (ex.: Aguardando recepção → Recepcionada, ou carga bloqueada) gera aviso na fila `ra_email_fila`; o robô do GitHub junta a situação de cada processo no e-mail de chegadas do aéreo.
