@@ -170,6 +170,10 @@ def montar_cct_aereo(d):
     return assunto, "\r\n".join(linhas), corpo_html
 
 
+def chaves(d):
+    return {("ch", x.get("codigo")) for x in d.get("chegadas") or []} | {("pr", x.get("codigo")) for x in d.get("presencas") or []}
+
+
 def executar():
     import os
     if not os.environ.get("SMTP_SENHA") and EC.enviar_smtp is None:
@@ -187,12 +191,38 @@ def executar():
     from email.message import EmailMessage
     from email.utils import formataddr, make_msgid
     n = erros = 0
-    for doc in db.collection(COL_FILA).where("enviado", "==", False).limit(20).stream():
+    ja = {}                                            # data -> o que já foi enviado nesse dia (trava contra repetição)
+
+    def enviados_do_dia(data):
+        if data not in ja:
+            r = {"dia": False, "itens": set()}
+            for x in db.collection(COL_FILA).where("data", "==", data).stream():
+                v = x.to_dict()
+                if v.get("enviado") and v.get("para"):    # só os que saíram de verdade
+                    r["dia"] = r["dia"] or v.get("tipo") == "cct-aereo-dia"
+                    if v.get("tipo") == "cct-aereo":
+                        r["itens"] |= chaves(v)
+            ja[data] = r
+        return ja[data]
+
+    pendentes = sorted(db.collection(COL_FILA).where("enviado", "==", False).limit(50).stream(),
+                       key=lambda x: x.to_dict().get("criadoEm") or 0)
+    for doc in pendentes:
         d = doc.to_dict()
         tem = d.get("chegadas") or d.get("presencas") or (d.get("tipo") == "cct-aereo-dia" and d.get("atencao"))
         if d.get("tipo") not in ("cct-aereo", "cct-aereo-dia") or not tem:
             doc.reference.update({"enviado": True, "enviadoEm": C.agora_ms(), "obs": "sem novidade ou tipo desconhecido"})
             continue
+        feito = enviados_do_dia(d.get("data", ""))
+        if d["tipo"] == "cct-aereo-dia" and feito["dia"]:
+            doc.reference.update({"enviado": True, "enviadoEm": C.agora_ms(), "obs": "repetido: resumo do dia já enviado"})
+            continue
+        if d["tipo"] == "cct-aereo":
+            d["chegadas"] = [x for x in d.get("chegadas") or [] if ("ch", x.get("codigo")) not in feito["itens"]]
+            d["presencas"] = [x for x in d.get("presencas") or [] if ("pr", x.get("codigo")) not in feito["itens"]]
+            if not d["chegadas"] and not d["presencas"]:
+                doc.reference.update({"enviado": True, "enviadoEm": C.agora_ms(), "obs": "repetido: estes processos já foram avisados hoje"})
+                continue
         assunto, texto, corpo = montar_cct_aereo(d)
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = assunto, formataddr(("Robô Consultar CCT", remetente)), ", ".join(para)
@@ -208,6 +238,10 @@ def executar():
             C.log(ROBO, "ERRO ao enviar", doc.id, ex)
             continue
         doc.reference.update({"enviado": True, "enviadoEm": C.agora_ms(), "para": para})
+        if d["tipo"] == "cct-aereo-dia":
+            feito["dia"] = True
+        else:
+            feito["itens"] |= chaves(d)
         C.historico(ROBO, "e-mail de chegadas do aéreo enviado", "", f"rodada {d.get('rodada')} de {d.get('data')} · {len(d.get('chegadas') or [])} chegadas · {len(d.get('presencas') or [])} presenças")
         n += 1
     C.status_robo(ROBO, not erros, f"{n} e-mails de chegadas do aéreo enviados" + (f" · {erros} com erro" if erros else ""))

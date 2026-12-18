@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Robô Consultar CCT – Sigraweb (Aduana)
 // @namespace    aduana.jl
-// @version      1.3
+// @version      1.4
 // @description  Clica no "Consultar" (CCT Marítimo / CCT Aéreo) dos processos sem chegada ou sem presença, para o Sigraweb puxar Embarque, Chegada no Brasil, Chegada no Local de Despacho e Presença de Carga. No aéreo, manda por e-mail (noreply@aduana.org) um resumo agrupado de cada rodada com novidade. Roda no seu navegador: não usa créditos do Claude.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -285,6 +285,7 @@
   async function resumoAereo(feitos, hora) {
     if (!S.cfg.emailAereo) return;
     if (!GM_getValue('radar_refresh')) { msg('E-mail do aéreo: entre no Radar (no painel deste robô) para enviar os resumos.'); return; }
+    sincronizar();
     const aereo = feitos.filter(f => f.ok && f.tipo === 'cct-aereo');
     const base = f => ({ id: f.id || '', codigo: f.codigo, importador: f.importador || '', docCarga: f.docCarga || '' });
     const chegadas = aereo.filter(f => (f.mudou || []).includes('chegada') && f.depois.chegada).map(f => Object.assign(base(f), { chegada: curto(f.depois.chegada), chegadaIso: iso(f.depois.chegada), localDespacho: curto(f.depois.localDespacho) }));
@@ -304,6 +305,7 @@
     const quem = GM_getValue('radar_email') || '';
     if (ultima) {                                                              // última rodada: um resumo do dia (inclui a novidade desta rodada)
       const d = S.diaAereo;
+      if (d.enviado) { salvar(); return; }                                     // resumo do dia sai uma vez só
       if (!d.chegadas.length && !d.presencas.length && !pendentes.length) { salvar(); return; }
       await gravar([wNovo('ra_email_fila', idAuto(), { tipo: 'cct-aereo-dia', enviado: false, data: hoje, rodada: hora, chegadas: d.chegadas, presencas: d.presencas, atencao: pendentes, criadoEm: Date.now(), criadoPor: quem })]);
       S.diaAereo.enviado = true; salvar();
@@ -319,12 +321,31 @@
     msg(`E-mail do aéreo na fila: ${chegadas.length} chegada(s) · ${presencas.length} presença(s). Sai em até 1 hora.`);
   }
 
+  // Várias abas do Sigraweb abertas: cada uma tem sua cópia do estado. Antes de decidir rodada ou e-mail,
+  // puxa do armazenamento o que outra aba já fez (rodadas do dia, resumo enviado, atenção do dia).
+  function sincronizar() {
+    try {
+      const g = JSON.parse(localStorage.getItem(KEY) || '{}');
+      S.rodadasAuto = Object.assign({}, g.rodadasAuto || {}, S.rodadasAuto || {});
+      if (g.atencaoAereoDia) S.atencaoAereoDia = g.atencaoAereoDia;
+      const a = g.diaAereo, b = S.diaAereo, hoje = new Date().toLocaleDateString('pt-BR');
+      if (a && a.data === hoje) {
+        if (!b || b.data !== hoje) S.diaAereo = a;
+        else {
+          b.enviado = a.enviado || b.enviado;
+          ['chegadas', 'presencas'].forEach(k => (a[k] || []).forEach(n => { if (!(b[k] || (b[k] = [])).some(x => x.codigo === n.codigo)) b[k].push(n); }));
+        }
+      }
+    } catch (e) {}
+  }
+
   // aceita vírgula, ponto e vírgula ou espaço entre os horários ("14:00;16:00" eram lidos como um só)
   function horasCfg() { return (S.cfg.horarios || '').split(/[,;\s]+/).map(x => x.trim()).filter(x => /^\d{1,2}:\d{2}$/.test(x)).map(x => x.padStart(5, '0')); }
 
   // ---------- automático ----------
   function verificarAuto() {
     if (!S.cfg.auto || S.rodando) return;
+    sincronizar();
     const agora = new Date(), dia = agora.toISOString().slice(0, 10);
     const hm = agora.toTimeString().slice(0, 5);
     horasCfg().forEach(h => {
@@ -466,7 +487,7 @@
     q('#rc-ini').onclick = () => rodar().catch(e => { S.rodando = false; salvar(); desenhar(); soltarTrava(); msg('Erro: ' + (e.status || e.message || e)); });
     q('#rc-pau').onclick = () => { S.pausado = true; salvar(); msg('Pausando depois do processo atual…'); };
     q('#rc-rel').onclick = relatorio;
-    q('#rc-zer').onclick = () => { if (S.rodando) return; if (confirm('Zerar fila e resultados do robô?')) { const cfg = S.cfg; S = padrao(); S.cfg = cfg; salvar(); desenhar(); msg('Zerado.'); } };
+    q('#rc-zer').onclick = () => { if (S.rodando) return; if (confirm('Zerar fila e resultados do robô?')) { const { cfg, rodadasAuto, diaAereo, atencaoAereoDia } = S; S = Object.assign(padrao(), { cfg, rodadasAuto, diaAereo, atencaoAereoDia }); /* zerar não refaz as rodadas nem os e-mails do dia */ salvar(); desenhar(); msg('Zerado.'); } };
     q('#rc-dias').onchange = e => { S.cfg.diasEta = Number(e.target.value) || 0; salvar(); };
     q('#rc-lim').onchange = e => { S.cfg.limite = Number(e.target.value) || 0; salvar(); };
     q('#rc-hor').onchange = e => { S.cfg.horarios = e.target.value; salvar(); };

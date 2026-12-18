@@ -282,3 +282,17 @@ assert "há 12 dias" in h and "#c62828" in h and "app.sigraweb.com/#/importacao/
 assert "atrasado 1 dia" in h and h.index("AI-26/9202") < h.index("AI-26/9203")
 assert EF.curto_nome("EXEMPLO DE IMPORTADORA COM NOME MUITO LONGO, COMERCIO E SERVICOS LTDA").endswith("…")
 print("OK  resumo do dia do aéreo: dias desde a chegada, atraso (mais atrasado primeiro) e link do processo")
+
+# trava contra repetição: 2º resumo do mesmo dia e rodada que repete processos já avisados não saem
+n0 = len(enviados)
+fila.document("d2").set(dict(fila.data["d1"], enviado=False, para=None, criadoEm=T0 + 60000))
+fila.document("r3").set({"tipo": "cct-aereo", "enviado": False, "data": "17/12/2026", "rodada": "14:02", "criadoEm": T0,
+    "chegadas": [{"codigo": "AI-26/9101", "chegada": "17/12 06:42"}], "presencas": []})
+fila.document("r4").set({"tipo": "cct-aereo", "enviado": False, "data": "17/12/2026", "rodada": "16:00", "criadoEm": T0,
+    "chegadas": [{"codigo": "AI-26/9101", "chegada": "17/12 06:42"}, {"codigo": "AI-26/9301", "chegada": "17/12 15:10"}], "presencas": []})
+EF.executar()
+assert len(enviados) == n0 + 1, len(enviados) - n0
+h = enviados[-1].get_body(("html",)).get_content()
+assert "AI-26/9301" in h and "AI-26/9101" not in h
+assert "repetido" in fila.data["d2"]["obs"] and "repetido" in fila.data["r3"]["obs"]
+print("OK  sem e-mail repetido: 1 resumo do dia por data e cada processo avisado uma vez por dia")
