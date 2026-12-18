@@ -67,8 +67,36 @@ def atraso(iso, agora):
 
 class Cel:
     """Célula com estilo próprio (link, vermelho, negrito)."""
-    def __init__(self, txt, href="", cor="", negrito=False):
-        self.txt, self.href, self.cor, self.negrito = txt, href, cor, negrito
+    def __init__(self, txt, href="", cor="", negrito=False, html_=""):
+        self.txt, self.href, self.cor, self.negrito, self.html = txt, href, cor, negrito, html_
+
+
+def _selo(txt, cor):
+    return f'<span style="display:inline-block;background:{cor};color:#fff;font-size:11px;font-weight:bold;padding:1px 6px;margin-left:4px">{e(txt)}</span>'
+
+
+SIT_COR = {"recepcionada": "#14975a", "manifestada": "#7a819c", "bloqueada": VERMELHO}
+
+
+def situacao_cel(x):
+    """Situação atual da carga no CCT (Portal Único): 'Recepcionada · Viracopos 18/12 11:22' + selos."""
+    st = x.get("sit") or {}
+    if not st.get("situacao"):
+        return Cel("ainda não consultada" if x.get("docCarga") else "", cor="#7a819c")
+    cor = SIT_COR.get(str(st["situacao"]).lower(), "#18203f")
+    h = f'<b style="color:{cor}">{e(st["situacao"])}</b>'
+    if st.get("carregamento"):
+        h += f' · {e(st["carregamento"])}'
+    det = " ".join(v for v in (st.get("local"), st.get("quando")) if v)
+    if det:
+        h += f' <span style="color:#7a819c;font-size:12px">· {e(det)}</span>'
+    if st.get("bloqueado"):
+        h += _selo("BLOQUEADO", VERMELHO)
+    if st.get("pgFrete"):
+        h += _selo("PG FRETE", "#b45309")
+    if st.get("divergencia"):
+        h += _selo("DIVERGÊNCIA", "#6d28d9")
+    return Cel("", html_=h)
 
 
 def _proc(x):
@@ -81,7 +109,7 @@ def _tabela(cab, linhas, cor):
 
     def cel(v):
         c = v if isinstance(v, Cel) else Cel(v)
-        txt = e(c.txt) or "—"
+        txt = c.html or e(c.txt) or "—"
         estilo = f"color:{c.cor or '#18203f'};" + ("font-weight:bold;" if c.negrito else "")
         if c.href:
             txt = f'<a href="{e(c.href)}" style="color:#3b1fa6;text-decoration:underline">{txt}</a>'
@@ -108,10 +136,17 @@ def _ha(x, agora):
     return Cel(t, cor=VERMELHO if alerta else "", negrito=alerta)
 
 
+def entregue(x):
+    """Carga entregue (DUIMP registrada e desembaraçada): fora do e-mail, o robô não acompanha."""
+    st = x.get("sit") or {}
+    return str(st.get("situacao") or "").strip().lower().startswith("entregue")
+
+
 def montar_cct_aereo(d):
     """Um e-mail por rodada (tipo cct-aereo) ou o resumo do dia na última rodada (tipo cct-aereo-dia)."""
     dia = d.get("tipo") == "cct-aereo-dia"
     agora = _agora(d)
+    d = dict(d, **{k: [x for x in d.get(k) or [] if not entregue(x)] for k in ("chegadas", "presencas", "mudancas", "atencao")})
     ch, pr = d.get("chegadas") or [], d.get("presencas") or []
     at = []
     for x in d.get("atencao") or []:
@@ -122,6 +157,9 @@ def montar_cct_aereo(d):
     partes = [f"{len(ch)} " + ("chegaram" if len(ch) > 1 else "chegou")] if ch else []
     if pr:
         partes.append(f"{len(pr)} presença" + ("s" if len(pr) > 1 else ""))
+    nmu = len(d.get("mudancas") or [])
+    if nmu:
+        partes.append(f"{nmu} mudou de situação" if nmu == 1 else f"{nmu} mudaram de situação")
     if dia and at:
         partes.append(f"{len(at)} pendente" + ("s" if len(at) > 1 else ""))
     if dia:
@@ -134,18 +172,24 @@ def montar_cct_aereo(d):
     corpo = ""
     if ch:
         corpo += _secao("✈", "Chegaram no Brasil" + (" hoje" if dia else ""), len(ch), "#14975a",
-                        _tabela(["Processo", "Importador", "Doc. Carga", "Chegada no Brasil", "Há quanto tempo", "Local de despacho"],
-                                [(_proc(x), curto_nome(x.get("importador")), x.get("docCarga"), x.get("chegada"), _ha(x, agora), x.get("localDespacho")) for x in ch], "#14975a"),
+                        _tabela(["Processo", "Importador", "Doc. Carga", "Chegada no Brasil", "Há quanto tempo", "Situação atual da carga"],
+                                [(_proc(x), curto_nome(x.get("importador")), x.get("docCarga"), x.get("chegada"), _ha(x, agora), situacao_cel(x)) for x in ch], "#14975a"),
                         "Encontradas nas consultas de hoje" if dia else "Datas novas encontradas nesta rodada · em vermelho: chegou há mais de 2 dias (armazenagem correndo)")
     if pr:
         corpo += _secao("📦", "Presença de carga registrada", len(pr), "#1769c2",
-                        _tabela(["Processo", "Importador", "Doc. Carga", "Chegada no Brasil", "Há quanto tempo", "Presença de carga"],
-                                [(_proc(x), curto_nome(x.get("importador")), x.get("docCarga"), x.get("chegada"), _ha(x, agora), x.get("presenca")) for x in pr], "#1769c2"))
+                        _tabela(["Processo", "Importador", "Doc. Carga", "Presença de carga", "Há quanto tempo", "Situação atual da carga"],
+                                [(_proc(x), curto_nome(x.get("importador")), x.get("docCarga"), x.get("presenca"), _ha(x, agora), situacao_cel(x)) for x in pr], "#1769c2"))
+    mu = d.get("mudancas") or []                      # situação da carga mudou no Portal Único (ex.: Manifestada → Recepcionada, bloqueio)
+    if mu:
+        corpo += _secao("🔄", "Mudou a situação da carga", len(mu), "#6d28d9",
+                        _tabela(["Processo", "Importador", "Doc. Carga", "Antes", "Situação atual da carga"],
+                                [(_proc(x), curto_nome(x.get("importador")), x.get("docCarga"), Cel(x.get("sitAntes"), cor="#7a819c"), situacao_cel(x)) for x in mu], "#6d28d9"),
+                        "Consulta da Situação Atual no Portal Único (CCT)")
     if at:
         linhas = [(_proc(x), curto_nome(x.get("importador")), x.get("docCarga") or ("sem HAWB" if "HAWB" in str(x.get("situacao")) else ""),
-                   x.get("situacao"), x.get("detalhe"), Cel(txt, cor=VERMELHO, negrito=True) if txt else "") for _, x, txt in at]
+                   x.get("situacao"), x.get("detalhe"), Cel(txt, cor=VERMELHO, negrito=True) if txt else "", situacao_cel(x)) for _, x, txt in at]
         corpo += _secao("⚠", "Ficaram pendentes" if dia else "Precisam de atenção", len(at), "#b45309",
-                        _tabela(["Processo", "Importador", "Doc. Carga", "Situação", "Detalhe", "Atraso"], linhas, "#b45309"),
+                        _tabela(["Processo", "Importador", "Doc. Carga", "Motivo", "Detalhe", "Atraso", "Situação atual da carga"], linhas, "#b45309"),
                         "Os mais atrasados primeiro" + ("" if dia else " · só aparecem aqui uma vez por dia"))
     pr_ = re.split(r"[,;\s]+", str(d.get("proxima") or ""))[0]
     if dia:
@@ -154,7 +198,7 @@ def montar_cct_aereo(d):
     else:
         rodape = f"Próxima rodada: {pr_}. " if pr_ else ""
         intro = f"Resumo da consulta ao <b>CCT Aéreo</b> da rodada das <b>{e(rod)} de {e(data)}</b>:"
-    corpo_html = f"""<div style="background:#f3f5fa;padding:24px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="max-width:760px;width:100%;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e3e7f1">
+    corpo_html = f"""<div style="background:#f3f5fa;padding:24px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="max-width:980px;width:100%;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e3e7f1">
 <tr><td style="background:#3b1fa6;padding:14px 22px;{F}color:#fff;font-size:15px;font-weight:bold">Robô Consultar CCT <span style="font-weight:normal;opacity:.85">· Aéreo · {"Resumo do dia" if dia else "Aduana Projetos"}</span></td></tr>
 <tr><td style="padding:20px 22px 4px;{F}color:#18203f;font-size:14px">Prezados,<br><br>{intro}</td></tr>
 <tr><td style="padding:10px 22px"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>{cards}</tr></table></td></tr>
@@ -168,6 +212,22 @@ def montar_cct_aereo(d):
         linhas += ["PENDENTES" if dia else "PRECISAM DE ATENÇÃO"] + [f"▸ {x.get('codigo')} · {x.get('docCarga') or ''} · {x.get('situacao')} · {x.get('detalhe') or ''} · {txt}" for _, x, txt in at] + [""]
     linhas += ["Mensagem automática — não responda."]
     return assunto, "\r\n".join(linhas), corpo_html
+
+
+def enriquecer(db, d):
+    """Põe em cada processo a Situação Atual da carga gravada pelo robô do Portal Único (ra_aereo/{id Sigraweb})."""
+    cache = {}
+    for k in ("chegadas", "presencas", "atencao"):
+        for x in d.get(k) or []:
+            if x.get("sit") or not x.get("id"):
+                continue
+            i = str(x["id"])
+            if i not in cache:
+                snap = db.collection("ra_aereo").document(i).get()
+                cache[i] = (snap.to_dict() or {}).get("sit") if snap.exists else None
+            if cache[i]:
+                x["sit"] = cache[i]
+    return d
 
 
 def chaves(d):
@@ -209,7 +269,8 @@ def executar():
                        key=lambda x: x.to_dict().get("criadoEm") or 0)
     for doc in pendentes:
         d = doc.to_dict()
-        tem = d.get("chegadas") or d.get("presencas") or (d.get("tipo") == "cct-aereo-dia" and d.get("atencao"))
+        d = dict(d, **{k: [x for x in d.get(k) or [] if not entregue(x)] for k in ("chegadas", "presencas", "mudancas", "atencao")})
+        tem = d.get("chegadas") or d.get("presencas") or d.get("mudancas") or (d.get("tipo") == "cct-aereo-dia" and d.get("atencao"))
         if d.get("tipo") not in ("cct-aereo", "cct-aereo-dia") or not tem:
             doc.reference.update({"enviado": True, "enviadoEm": C.agora_ms(), "obs": "sem novidade ou tipo desconhecido"})
             continue
@@ -220,9 +281,13 @@ def executar():
         if d["tipo"] == "cct-aereo":
             d["chegadas"] = [x for x in d.get("chegadas") or [] if ("ch", x.get("codigo")) not in feito["itens"]]
             d["presencas"] = [x for x in d.get("presencas") or [] if ("pr", x.get("codigo")) not in feito["itens"]]
-            if not d["chegadas"] and not d["presencas"]:
+            if not d["chegadas"] and not d["presencas"] and not d.get("mudancas"):
                 doc.reference.update({"enviado": True, "enviadoEm": C.agora_ms(), "obs": "repetido: estes processos já foram avisados hoje"})
                 continue
+        try:
+            enriquecer(db, d)
+        except Exception as ex:                       # sem a situação, o e-mail sai igual
+            C.log(ROBO, "situação da carga indisponível", ex)
         assunto, texto, corpo = montar_cct_aereo(d)
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = assunto, formataddr(("Robô Consultar CCT", remetente)), ", ".join(para)

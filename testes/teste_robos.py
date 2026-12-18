@@ -296,3 +296,30 @@ h = enviados[-1].get_body(("html",)).get_content()
 assert "AI-26/9301" in h and "AI-26/9101" not in h
 assert "repetido" in fila.data["d2"]["obs"] and "repetido" in fila.data["r3"]["obs"]
 print("OK  sem e-mail repetido: 1 resumo do dia por data e cada processo avisado uma vez por dia")
+
+# carga Entregue (DUIMP registrada/desembaraçada) não entra no e-mail; rodada só com entregue não envia
+n0 = len(enviados)
+fila.document("e1").set({"tipo": "cct-aereo", "enviado": False, "data": "18/12/2026", "rodada": "14:00", "criadoEm": T0,
+    "chegadas": [], "presencas": [], "mudancas": [{"codigo": "AI-26/9401", "sitAntes": "Recepcionada", "sit": {"situacao": "Entregue"}}]})
+fila.document("e2").set({"tipo": "cct-aereo", "enviado": False, "data": "18/12/2026", "rodada": "16:00", "criadoEm": T0,
+    "chegadas": [{"codigo": "AI-26/9402", "chegada": "18/12 10:00", "sit": {"situacao": "Recepcionada", "local": "Viracopos", "bloqueado": True}}],
+    "presencas": [], "mudancas": [{"codigo": "AI-26/9403", "sitAntes": "Recepcionada", "sit": {"situacao": "Entregue"}}]})
+EF.executar()
+assert len(enviados) == n0 + 1 and "repetido" not in str(fila.data["e1"].get("obs", "x"))
+h = enviados[-1].get_body(("html",)).get_content()
+assert "AI-26/9402" in h and "BLOQUEADO" in h and "AI-26/9403" not in h and "Mudou a situação" not in h
+print("OK  situação atual no e-mail; carga Entregue fica de fora")
+
+# situação gravada pelo robô do Portal Único (ra_aereo) entra no e-mail da rodada; mudança vinda do Portal também envia
+fake.collection("ra_aereo").document("9501").set({"codigo": "AI-26/9501", "sit": {"situacao": "Recepcionada", "local": "Viracopos", "pgFrete": True}})
+n0 = len(enviados)
+fila.document("p1").set({"tipo": "cct-aereo", "enviado": False, "data": "19/12/2026", "rodada": "10:00", "criadoEm": T0,
+    "chegadas": [{"id": 9501, "codigo": "AI-26/9501", "chegada": "19/12 08:00"}], "presencas": []})
+fila.document("p2").set({"tipo": "cct-aereo", "origem": "portal-unico", "enviado": False, "data": "19/12/2026", "rodada": "11:00", "criadoEm": T0,
+    "chegadas": [], "presencas": [], "atencao": [], "mudancas": [{"codigo": "AI-26/9502", "sitAntes": "Aguardando recepção", "sit": {"situacao": "Recepcionada", "bloqueado": True}}]})
+EF.executar()
+assert len(enviados) == n0 + 2, len(enviados) - n0
+h1 = enviados[-2].get_body(("html",)).get_content(); h2 = enviados[-1].get_body(("html",)).get_content()
+assert "PG FRETE" in h1 and "Viracopos" in h1
+assert "Mudou a situação" in h2 and "BLOQUEADO" in h2 and "1 mudou de situação" in enviados[-1]["Subject"]
+print("OK  situação do Portal Único no e-mail da rodada e aviso de mudança de situação")

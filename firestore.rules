@@ -44,6 +44,10 @@ service cloud.firestore {
     match /ra_email_fila/{id} {
       allow create: if raEditar();        // Robô Consultar CCT deixa o resumo; o robô do GitHub envia
     }
+    match /ra_aereo/{id} {
+      allow read: if raLer();
+      allow write: if raEditar();         // Robô CCT publica a lista; robô do Portal Único grava a situação da carga
+    }
     match /ra_cadastro_navios/{imo} {
       allow read: if raLer();
       allow write: if raEditar();

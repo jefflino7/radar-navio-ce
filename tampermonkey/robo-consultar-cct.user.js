@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Robô Consultar CCT – Sigraweb (Aduana)
 // @namespace    aduana.jl
-// @version      1.4
+// @version      1.5
 // @description  Clica no "Consultar" (CCT Marítimo / CCT Aéreo) dos processos sem chegada ou sem presença, para o Sigraweb puxar Embarque, Chegada no Brasil, Chegada no Local de Despacho e Presença de Carga. No aéreo, manda por e-mail (noreply@aduana.org) um resumo agrupado de cada rodada com novidade. Roda no seu navegador: não usa créditos do Claude.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -209,7 +209,32 @@
     S.ultimaTriagem = new Date().toISOString();
     salvar(); desenhar();
     msg('Triagem: ' + fila.length + ' para consultar · ' + S.semCe.length + ' sem CE/HAWB (lista no relatório).');
+    try { await publicarAereo(); } catch (e) { console.warn('[Robô CCT] lista do aéreo', e); }
     return fila.length;
+  }
+
+  // ---------- lista do aéreo para o script do Portal Único (Situação Atual da carga) ----------
+  // Publica no Radar (ra_aereo) os processos aéreos com HAWB, embarcados e sem DUIMP registrada.
+  // Só grava o que mudou: processo novo, HAWB alterado, importador descoberto ou processo que saiu da lista.
+  async function publicarAereo() {
+    if (!GM_getValue('radar_refresh')) return;
+    const rows = await listar([
+      { coluna: 'dt_embarque', op: 'PREENCHIDO' },
+      { coluna: P + 'dt_registro', op: 'NÃO PREENCHIDO' }
+    ]);
+    const pub = S.aereoPub || {}, imp = S.impAereo || {}, agora = Date.now(), writes = [], atuais = {};
+    rows.forEach(r => {
+      if (!/a[ée]re/i.test(r['-public-id_modal.-global-sx_modal.id.nome'] || '')) return;
+      const hawb = String(r.doc_carga || '').trim().toUpperCase();
+      if (!hawb) return;
+      const id = String(r.id), nomeImp = imp[id] || '';
+      atuais[id] = hawb + '|' + nomeImp;
+      if (pub[id] === atuais[id]) return;
+      writes.push(wUpd('ra_aereo', id, Object.assign({ idSigra: r.id, codigo: r[P + 'codigo'] || '', docCarga: hawb, ativo: true, atualizadoEm: agora }, nomeImp ? { importador: nomeImp } : {})));
+    });
+    Object.keys(pub).forEach(id => { if (!atuais[id]) writes.push(wUpd('ra_aereo', id, { ativo: false, atualizadoEm: agora, saiu: 'DUIMP registrada ou processo encerrado' })); });
+    if (writes.length) await gravar(writes);
+    S.aereoPub = atuais; salvar();
   }
 
   // ---------- consulta CCT de um processo ----------
@@ -266,6 +291,7 @@
       catch (e) { res = { ok: false, retorno: 'Erro: ' + ((e && (e.statusText || e.message || e.status)) || e) }; }
       const mudou = res.ok ? Object.keys(res.depois).filter(k => (res.depois[k] || '') !== (item.antes[k] || '')) : [];
       S.feitos.push(Object.assign({}, item, res, { mudou, quando: new Date().toISOString() }));
+      if (res.ok && res.importador && item.tipo === 'cct-aereo') (S.impAereo = S.impAereo || {})[String(item.id)] = res.importador;
       S.fila.shift(); n++;
       if (res.ok || /CE|Consignat|conhecimento|n[ãa]o encontrad/i.test(res.retorno)) S.erroSeguidos = 0; else S.erroSeguidos++;
       salvar(); desenhar();
@@ -487,7 +513,7 @@
     q('#rc-ini').onclick = () => rodar().catch(e => { S.rodando = false; salvar(); desenhar(); soltarTrava(); msg('Erro: ' + (e.status || e.message || e)); });
     q('#rc-pau').onclick = () => { S.pausado = true; salvar(); msg('Pausando depois do processo atual…'); };
     q('#rc-rel').onclick = relatorio;
-    q('#rc-zer').onclick = () => { if (S.rodando) return; if (confirm('Zerar fila e resultados do robô?')) { const { cfg, rodadasAuto, diaAereo, atencaoAereoDia } = S; S = Object.assign(padrao(), { cfg, rodadasAuto, diaAereo, atencaoAereoDia }); /* zerar não refaz as rodadas nem os e-mails do dia */ salvar(); desenhar(); msg('Zerado.'); } };
+    q('#rc-zer').onclick = () => { if (S.rodando) return; if (confirm('Zerar fila e resultados do robô?')) { const { cfg, rodadasAuto, diaAereo, atencaoAereoDia, aereoPub, impAereo } = S; S = Object.assign(padrao(), { cfg, rodadasAuto, diaAereo, atencaoAereoDia, aereoPub, impAereo }); /* zerar não refaz as rodadas nem os e-mails do dia */ salvar(); desenhar(); msg('Zerado.'); } };
     q('#rc-dias').onchange = e => { S.cfg.diasEta = Number(e.target.value) || 0; salvar(); };
     q('#rc-lim').onchange = e => { S.cfg.limite = Number(e.target.value) || 0; salvar(); };
     q('#rc-hor').onchange = e => { S.cfg.horarios = e.target.value; salvar(); };
