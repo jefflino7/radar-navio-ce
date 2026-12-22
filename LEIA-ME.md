@@ -145,3 +145,7 @@ Script único: `tampermonkey/robo-consultar-cct.user.js` (o antigo `portalunico-
 - Um só login do Radar para as duas abas.
 - Grava em `ra_aereo/{id Sigraweb}` só quando a situação muda (o robô do GitHub usa isso no e-mail). Mudança de situação vira aviso na `ra_email_fila`.
 - Carga **Entregue** sai do acompanhamento e não aparece no e-mail.
+
+## Robô Baixa Follow-Up (Sigraweb)
+
+Instalar por link (atualiza sozinho): `tampermonkey/robo-baixa-follow-up.user.js`. Painel no canto inferior direito do Sigraweb. Regras no cabeçalho do script.
