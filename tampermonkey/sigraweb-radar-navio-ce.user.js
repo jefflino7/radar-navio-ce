@@ -237,6 +237,9 @@
       } else if (r.st === 'diferente') {
         res.pulados.push({ ...it, motivo: `Sigraweb já tem outra CE (${r.atual})` });
         writes.push(wNovo('ra_alertas', norm(`cediv-${it.cod}-${r.atual}-${it.ce}`).slice(0, 300), { tipo: 'pendencia', titulo: 'CE diferente entre Sigraweb e Radar', processo: it.cod, navio: '', detalhe: `Sigraweb ${r.atual} × Radar ${it.ce}. Nada foi sobrescrito: confira e corrija um dos dois.`, gravidade: 'erro', requerAprovacao: false, aprovado: null, aplicado: false, status: 'novo', criadoEm: agora, de: null, para: null }));
+      } else if (r.st === 'passou') {
+        writes.push(wUpd('ra_alertas', al.docId, { aplicado: true, aplicadoEm: agora, obsAplicacao: 'previsão já passou e o navio não chegou; confira a nova previsão' }));
+        res.pulados.push({ ...al, motivo: 'previsão já passou (' + fmt(al.para) + ')' });
       } else if (r.st === 'fora') {
         writes.push(wUpd('ra_alertas', al.docId, { aplicado: true, aplicadoEm: agora, obsAplicacao: 'processo já saiu do Radar (DUIMP registrada)' }));
         res.pulados.push({ ...al, motivo: 'processo já saiu do Radar' });
@@ -284,6 +287,7 @@
     try {
       const p = await PS.carregaProcesso(pr.idSigra, true);
       if (p.dtChegadaBrasil) return { st: 'chegou' };
+      if (al.para < Date.now() - 2 * 86400000) return { st: 'passou' };
       const atual = ms(p.dtPrevisaoChegada);
       if (atual && Math.abs(atual - al.para) < 60000) return { st: 'ja' };
       p.dtPrevisaoChegada = isoSigra(al.para);
