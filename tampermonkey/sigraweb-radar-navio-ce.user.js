@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.8.0
+// @version      1.8.1
 // @description  Robô: busca sozinho todos os processos marítimos (MI) em andamento até o registro da DUIMP no Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -237,6 +237,9 @@
       } else if (r.st === 'diferente') {
         res.pulados.push({ ...it, motivo: `Sigraweb já tem outra CE (${r.atual})` });
         writes.push(wNovo('ra_alertas', norm(`cediv-${it.cod}-${r.atual}-${it.ce}`).slice(0, 300), { tipo: 'pendencia', titulo: 'CE diferente entre Sigraweb e Radar', processo: it.cod, navio: '', detalhe: `Sigraweb ${r.atual} × Radar ${it.ce}. Nada foi sobrescrito: confira e corrija um dos dois.`, gravidade: 'erro', requerAprovacao: false, aprovado: null, aplicado: false, status: 'novo', criadoEm: agora, de: null, para: null }));
+      } else if (r.st === 'fora') {
+        writes.push(wUpd('ra_alertas', al.docId, { aplicado: true, aplicadoEm: agora, obsAplicacao: 'processo já saiu do Radar (DUIMP registrada)' }));
+        res.pulados.push({ ...al, motivo: 'processo já saiu do Radar' });
       } else if (r.st === 'aberto') res.pulados.push({ ...it, motivo: 'processo aberto na tela agora; grava na próxima rodada' });
       else if (r.st === 'registrado') res.pulados.push({ ...it, motivo: 'DUIMP já registrada' });
       else res.erros.push(it);
@@ -248,13 +251,21 @@
   // ---------- ETA: Radar → Sigraweb (Previsão de Chegada) ----------
   // Aprovadas no painel sempre; com "automático" ligado, também as do Semafórico/Porto ainda não decididas (recusadas nunca).
   async function etaParaGravar() {
-    const r = await gm('POST', `${FS}:runQuery`, { structuredQuery: {
-      from: [{ collectionId: 'ra_alertas' }],
-      where: { fieldFilter: { field: { fieldPath: 'aplicado' }, op: 'EQUAL', value: { booleanValue: false } } }, limit: 300 } }, { Authorization: 'Bearer ' + await token() });
+    const ler = async tipo => {
+      const r = await gm('POST', `${FS}:runQuery`, { structuredQuery: {
+        from: [{ collectionId: 'ra_alertas' }],
+        where: { compositeFilter: { op: 'AND', filters: [
+          { fieldFilter: { field: { fieldPath: 'tipo' }, op: 'EQUAL', value: { stringValue: tipo } } },
+          { fieldFilter: { field: { fieldPath: 'aplicado' }, op: 'EQUAL', value: { booleanValue: false } } }] } }, limit: 500 } }, { Authorization: 'Bearer ' + await token() });
+      return (r || []).filter(x => x.document).map(x => ({ docId: x.document.name.split('/').pop(), ...Object.fromEntries(Object.entries(x.document.fields || {}).map(([k, v]) => [k, fromFS(v)])) }));
+    };
     const auto = GM_getValue('radar_eta_auto', true);
-    return (r || []).filter(x => x.document).map(x => ({ docId: x.document.name.split('/').pop(), ...Object.fromEntries(Object.entries(x.document.fields || {}).map(([k, v]) => [k, fromFS(v)])) }))
-      .filter(a => (a.tipo === 'eta' || a.tipo === 'divergencia') && a.para && a.processo && a.aprovado !== false && (a.aprovado === true || (auto && a.tipo === 'eta')))
-      .sort((a, b) => (a.criadoEm || 0) - (b.criadoEm || 0));
+    const todos = [...await ler('eta'), ...await ler('divergencia')].filter(a => a.para && a.processo).sort((a, b) => (a.criadoEm || 0) - (b.criadoEm || 0));
+    // por processo vale só a alteração mais recente; as anteriores ficam como substituídas
+    const ult = {}; todos.forEach(a => { ult[a.processo] = a; });
+    const ok = a => a.aprovado === true || (auto && a.tipo === 'eta' && a.aprovado == null && a.status !== 'resolvido');
+    const aplicar = Object.values(ult).filter(ok), subs = todos.filter(a => ult[a.processo] !== a);
+    aplicar.subs = subs; return aplicar;
   }
   async function procRadar(cod) {
     const r = await gm('POST', `${FS}:runQuery`, { structuredQuery: {
@@ -266,6 +277,7 @@
   const isoSigra = t => (W.moment ? W.moment(t).utc().format('YYYY-MM-DDTHH:mm:ss.SSS[+0000]') : new Date(t).toISOString().replace('Z', '+0000'));
   async function gravarEta(al, emp) {
     const pr = await procRadar(al.processo); if (!pr || !pr.idSigra) return { st: 'semid' };
+    if (pr.encerrado) return { st: 'fora' };
     const inj = ng(); const PS = inj.get('ProcessoService');
     const aberto = PS.getProcesso && PS.getProcesso();
     if (aberto && String(aberto.id) === String(pr.idSigra)) return { st: 'aberto' };
@@ -282,12 +294,9 @@
   }
   async function gravarEtas(lista, aoAvancar) {
     const emp = GM_getValue('sig_emp') || 106827, agora = Date.now(), quem = 'Script Sigraweb (' + (GM_getValue('radar_email') || '') + ')';
-    const res = { gravadas: [], pulados: [], erros: [] }, writes = [], feitos = new Set();
-    // várias alterações do mesmo processo: vale a mais recente
-    const porProc = {}; lista.forEach(a => { porProc[a.processo] = a; });
-    for (const al of lista) {
-      if (porProc[al.processo] !== al) { writes.push(wUpd('ra_alertas', al.docId, { aplicado: true, aplicadoEm: agora, obsAplicacao: 'substituída por uma previsão mais nova' })); continue; }
-      if (feitos.has(al.processo)) continue; feitos.add(al.processo);
+    const res = { gravadas: [], pulados: [], erros: [] }, writes = [];
+    (lista.subs || []).forEach(al => writes.push(wUpd('ra_alertas', al.docId, { aplicado: true, aplicadoEm: agora, obsAplicacao: 'substituída por uma previsão mais nova' })));
+    for (const al of lista.slice(0, 30)) {
       aoAvancar && aoAvancar(`Gravando a previsão de chegada de ${al.processo} no Sigraweb…`);
       let r; try { r = await gravarEta(al, emp); } catch (e) { r = { st: 'falhou' }; console.warn('[Radar Navio/CE] gravar ETA', al.processo, e); }
       const auto = al.aprovado !== true;
@@ -519,7 +528,7 @@
     pn.querySelector('#rnce-gce').onchange = e => GM_setValue('radar_gravar_ce', e.target.checked);
     pn.querySelector('#rnce-geta').onchange = e => GM_setValue('radar_gravar_eta', e.target.checked);
     pn.querySelector('#rnce-etaauto').onchange = e => GM_setValue('radar_eta_auto', e.target.checked);
-    pn.querySelector('#rnce-etas').onclick = async () => { const r = pn.querySelector('#rnce-res'); r.innerHTML = '<p class="nt">Procurando previsões para gravar…</p>'; try { const l = await etaParaGravar(); r.innerHTML = l.length ? resumoEta(await gravarEtas(l, prog)) : '<p class="ok">Nenhuma previsão de chegada pendente ✓</p>'; } catch (e) { tratarErro(e); } };
+    pn.querySelector('#rnce-etas').onclick = async () => { const r = pn.querySelector('#rnce-res'); r.innerHTML = '<p class="nt">Procurando previsões para gravar…</p>'; try { const l = await etaParaGravar(); r.innerHTML = (l.length || l.subs.length) ? (resumoEta(await gravarEtas(l, prog)) || `<p class="ok">${l.subs.length} alterações antigas marcadas como substituídas ✓</p>`) : '<p class="ok">Nenhuma previsão de chegada pendente ✓</p>'; } catch (e) { tratarErro(e); } };
     pn.querySelector('#rnce-ces').onclick = () => telaCes();
     pn.querySelector('#rnce-sair').onclick = e => { e.preventDefault(); GM_deleteValue('radar_refresh'); idToken = null; tela(); };
     pn.querySelector('#rnce-st').onclick = () => rodarTudo(false, true);
@@ -580,7 +589,7 @@
         GM_setValue('radar_ultima_inc', inicio); if (completa) GM_setValue('radar_ultima_full', inicio);
       }
       if (GM_getValue('radar_gravar_eta', true)) {
-        try { const l = await etaParaGravar(); if (l.length) ultimo.etas = await gravarEtas(l.slice(0, 30), prog); } catch (e) { console.warn('[Radar Navio/CE] ETA → Sigraweb', e); }
+        try { const l = await etaParaGravar(); if (l.length || (l.subs && l.subs.length)) ultimo.etas = await gravarEtas(l, prog); } catch (e) { console.warn('[Radar Navio/CE] ETA → Sigraweb', e); }
       }
       if (GM_getValue('radar_gravar_ce', false)) {
         try { const l = await ceParaGravar(); if (l.length) ultimo.ces = await gravarCes(l.slice(0, 20), prog); } catch (e) { console.warn('[Radar Navio/CE] CE → Sigraweb', e); }
