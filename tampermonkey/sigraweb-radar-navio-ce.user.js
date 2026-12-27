@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.7.0
+// @version      1.8.0
 // @description  Robô: busca sozinho todos os processos marítimos (MI) em andamento até o registro da DUIMP no Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -245,6 +245,73 @@
     if (writes.length) await gravar(writes);
     return res;
   }
+  // ---------- ETA: Radar → Sigraweb (Previsão de Chegada) ----------
+  // Aprovadas no painel sempre; com "automático" ligado, também as do Semafórico/Porto ainda não decididas (recusadas nunca).
+  async function etaParaGravar() {
+    const r = await gm('POST', `${FS}:runQuery`, { structuredQuery: {
+      from: [{ collectionId: 'ra_alertas' }],
+      where: { fieldFilter: { field: { fieldPath: 'aplicado' }, op: 'EQUAL', value: { booleanValue: false } } }, limit: 300 } }, { Authorization: 'Bearer ' + await token() });
+    const auto = GM_getValue('radar_eta_auto', true);
+    return (r || []).filter(x => x.document).map(x => ({ docId: x.document.name.split('/').pop(), ...Object.fromEntries(Object.entries(x.document.fields || {}).map(([k, v]) => [k, fromFS(v)])) }))
+      .filter(a => (a.tipo === 'eta' || a.tipo === 'divergencia') && a.para && a.processo && a.aprovado !== false && (a.aprovado === true || (auto && a.tipo === 'eta')))
+      .sort((a, b) => (a.criadoEm || 0) - (b.criadoEm || 0));
+  }
+  async function procRadar(cod) {
+    const r = await gm('POST', `${FS}:runQuery`, { structuredQuery: {
+      from: [{ collectionId: 'ra_processos' }],
+      where: { fieldFilter: { field: { fieldPath: 'codigo' }, op: 'EQUAL', value: { stringValue: cod } } }, limit: 1 } }, { Authorization: 'Bearer ' + await token() });
+    const d = (r || []).find(x => x.document); if (!d) return null;
+    return { docId: d.document.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.document.fields || {}).map(([k, v]) => [k, fromFS(v)])) };
+  }
+  const isoSigra = t => (W.moment ? W.moment(t).utc().format('YYYY-MM-DDTHH:mm:ss.SSS[+0000]') : new Date(t).toISOString().replace('Z', '+0000'));
+  async function gravarEta(al, emp) {
+    const pr = await procRadar(al.processo); if (!pr || !pr.idSigra) return { st: 'semid' };
+    const inj = ng(); const PS = inj.get('ProcessoService');
+    const aberto = PS.getProcesso && PS.getProcesso();
+    if (aberto && String(aberto.id) === String(pr.idSigra)) return { st: 'aberto' };
+    try {
+      const p = await PS.carregaProcesso(pr.idSigra, true);
+      if (p.dtChegadaBrasil) return { st: 'chegou' };
+      const atual = ms(p.dtPrevisaoChegada);
+      if (atual && Math.abs(atual - al.para) < 60000) return { st: 'ja' };
+      p.dtPrevisaoChegada = isoSigra(al.para);
+      await PS.salvarProcesso(p);
+      const conf = ms((await lerProcesso(emp, pr.idSigra)).dtPrevisaoChegada);   // confere relendo
+      return conf && Math.abs(conf - al.para) < 60000 ? { st: 'gravado', antes: atual } : { st: 'falhou' };
+    } finally { PS.setProcesso(aberto); }
+  }
+  async function gravarEtas(lista, aoAvancar) {
+    const emp = GM_getValue('sig_emp') || 106827, agora = Date.now(), quem = 'Script Sigraweb (' + (GM_getValue('radar_email') || '') + ')';
+    const res = { gravadas: [], pulados: [], erros: [] }, writes = [], feitos = new Set();
+    // várias alterações do mesmo processo: vale a mais recente
+    const porProc = {}; lista.forEach(a => { porProc[a.processo] = a; });
+    for (const al of lista) {
+      if (porProc[al.processo] !== al) { writes.push(wUpd('ra_alertas', al.docId, { aplicado: true, aplicadoEm: agora, obsAplicacao: 'substituída por uma previsão mais nova' })); continue; }
+      if (feitos.has(al.processo)) continue; feitos.add(al.processo);
+      aoAvancar && aoAvancar(`Gravando a previsão de chegada de ${al.processo} no Sigraweb…`);
+      let r; try { r = await gravarEta(al, emp); } catch (e) { r = { st: 'falhou' }; console.warn('[Radar Navio/CE] gravar ETA', al.processo, e); }
+      const auto = al.aprovado !== true;
+      if (r.st === 'gravado' || r.st === 'ja') {
+        writes.push(wUpd('ra_alertas', al.docId, { aplicado: true, aplicadoEm: agora, aguardandoEscrita: false, ...(auto ? { aprovado: true, aprovadoPor: 'automático (robô)', aprovadoEm: agora } : {}) }));
+        if (r.st === 'gravado') {
+          res.gravadas.push(al);
+          writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', acao: 'Previsão de Chegada atualizada no Sigraweb', processo: al.processo, detalhe: `${fmt(r.antes || al.de)} → ${fmt(al.para)} (${auto ? 'automático, fonte ' + (al.fonte || '—') : 'aprovado por ' + (al.aprovadoPor || '?')})`, em: agora }));
+        }
+      } else if (r.st === 'chegou') {
+        writes.push(wUpd('ra_alertas', al.docId, { aplicado: true, aplicadoEm: agora, obsAplicacao: 'navio já chegou; previsão não alterada' }));
+        res.pulados.push({ ...al, motivo: 'navio já chegou' });
+      } else if (r.st === 'aberto') res.pulados.push({ ...al, motivo: 'processo aberto na tela agora; grava na próxima rodada' });
+      else if (r.st === 'semid') { writes.push(wUpd('ra_alertas', al.docId, { erroAplicacao: 'Processo sem ID do Sigraweb no Radar' })); res.erros.push(al); }
+      else { writes.push(wUpd('ra_alertas', al.docId, { erroAplicacao: 'Sigraweb não confirmou a gravação' })); res.erros.push(al); }
+      await sleep(500);
+    }
+    if (writes.length) await gravar(writes);
+    return res;
+  }
+  if (W.__RNCE_TESTE) W.__rnce = { etaParaGravar, gravarEtas };
+  const resumoEta = r => (r.gravadas.length ? `<p class="ok">✓ Previsão de chegada gravada no Sigraweb: ${r.gravadas.map(x => esc(x.processo) + ' (' + fmt(x.para) + ')').join(', ')}</p>` : '')
+    + (r.pulados.length ? `<p class="at">Previsão não gravada: ${r.pulados.map(x => esc(x.processo) + ' — ' + esc(x.motivo)).join('; ')}</p>` : '')
+    + (r.erros.length ? `<p class="er">Falha ao gravar a previsão: ${r.erros.map(x => esc(x.processo)).join(', ')}</p>` : '');
   const resumoCe = r => (r.gravadas.length ? `<p class="ok">✓ CE gravada no Sigraweb: ${r.gravadas.map(x => esc(x.cod) + ' (' + esc(x.ce) + (x.cct === 'ok' ? ' + CCT consultado' : '') + ')').join(', ')}</p>` + (r.gravadas.some(x => x.cct && x.cct !== 'ok') ? `<p class="at">CCT não consultado em: ${r.gravadas.filter(x => x.cct && x.cct !== 'ok').map(x => esc(x.cod) + ' (' + esc(x.cct) + ')').join('; ')} — use o botão Consultar na tela.</p>` : '') : '')
     + (r.pulados.length ? `<p class="at">Não gravadas: ${r.pulados.map(x => esc(x.cod) + ' — ' + esc(x.motivo)).join('; ')}</p>` : '')
     + (r.erros.length ? `<p class="er">Falha ao gravar: ${r.erros.map(x => esc(x.cod)).join(', ')}</p>` : '');
@@ -443,10 +510,16 @@
       <label class="ck"><input type="checkbox" id="rnce-auto" ${auto ? 'checked' : ''}> Robô ligado: sincronizar sozinho a cada ${INTERVALO_AUTO_MIN} min (com o Sigraweb aberto em qualquer tela)</label>
       <button class="b b2" id="rnce-ces" style="margin-top:6px">CE do Radar que faltam no Sigraweb</button>
       <label class="ck"><input type="checkbox" id="rnce-gce" ${GM_getValue('radar_gravar_ce', false) ? 'checked' : ''}> Gravar sozinho a CE no Sigraweb (junto com o robô)</label>
+      <label class="ck"><input type="checkbox" id="rnce-geta" ${GM_getValue('radar_gravar_eta', true) ? 'checked' : ''}> Gravar sozinho a Previsão de Chegada no Sigraweb</label>
+      <label class="ck" style="margin-left:18px"><input type="checkbox" id="rnce-etaauto" ${GM_getValue('radar_eta_auto', true) ? 'checked' : ''}> Sem esperar aprovação (alterações do Semafórico/Porto). Desmarcado: só as aprovadas no Radar</label>
+      <button class="b b2" id="rnce-etas" style="margin-top:6px">Previsões para gravar agora</button>
       <div id="rnce-res">${msg || (ultimo ? resumo(ultimo) : '')}</div>
       <p class="nt"><a href="${RADAR_URL}" target="_blank" rel="noopener">Abrir o Radar</a> · <a href="#" id="rnce-sair">Sair do Radar</a></p>`;
     pn.querySelector('#rnce-auto').onchange = e => GM_setValue('radar_auto', e.target.checked);
     pn.querySelector('#rnce-gce').onchange = e => GM_setValue('radar_gravar_ce', e.target.checked);
+    pn.querySelector('#rnce-geta').onchange = e => GM_setValue('radar_gravar_eta', e.target.checked);
+    pn.querySelector('#rnce-etaauto').onchange = e => GM_setValue('radar_eta_auto', e.target.checked);
+    pn.querySelector('#rnce-etas').onclick = async () => { const r = pn.querySelector('#rnce-res'); r.innerHTML = '<p class="nt">Procurando previsões para gravar…</p>'; try { const l = await etaParaGravar(); r.innerHTML = l.length ? resumoEta(await gravarEtas(l, prog)) : '<p class="ok">Nenhuma previsão de chegada pendente ✓</p>'; } catch (e) { tratarErro(e); } };
     pn.querySelector('#rnce-ces').onclick = () => telaCes();
     pn.querySelector('#rnce-sair').onclick = e => { e.preventDefault(); GM_deleteValue('radar_refresh'); idToken = null; tela(); };
     pn.querySelector('#rnce-st').onclick = () => rodarTudo(false, true);
@@ -458,7 +531,7 @@
     const falta = r.ceFaltaSigraweb.map(x => `<li>${esc(x.cod)} — CE <b>${esc(x.ce)}</b> <button class="b b2" data-cecopy="${esc(x.ce)}">Copiar</button>${location.hash.includes('/' + x.id) ? ` <button class="b" data-cefill="${esc(x.ce)}">Pôr no campo CE</button>` : ` <a href="#/importacao/${esc(x.id)}">abrir</a>`}</li>`).join('');
     return `<p class="ok">✓ ${r.lidos} processos sincronizados · ${r.novos.length} novos no Radar · ${r.ceTrazidas.length} CE trazidas do Sigraweb · ${(r.saiu || []).length} saíram (DUIMP registrada) · ${r.alertas.length} avisos</p>
       ${falta ? `<p><b>CE que estão no Radar e faltam no Sigraweb:</b></p><ul>${falta}</ul><p class="nt">Use "CE do Radar que faltam no Sigraweb" para gravar, ou ligue "Gravar sozinho a CE no Sigraweb".</p>` : ''}
-      ${r.erros.length ? `<p class="er">Falharam: ${esc(r.erros.join(', '))}</p>` : ''}${r.ces ? resumoCe(r.ces) : ''}`;
+      ${r.erros.length ? `<p class="er">Falharam: ${esc(r.erros.join(', '))}</p>` : ''}${r.etas ? resumoEta(r.etas) : ''}${r.ces ? resumoCe(r.ces) : ''}`;
   }
   const prog = t => { const r = pn.querySelector('#rnce-res'); if (r) r.innerHTML = `<p class="nt">${esc(t)}</p>`; };
   async function rodarLista(silencioso) {
@@ -505,6 +578,9 @@
       } else {
         ultimo = await sincronizar(procs, prog, reg); ultimo.erros = erros;
         GM_setValue('radar_ultima_inc', inicio); if (completa) GM_setValue('radar_ultima_full', inicio);
+      }
+      if (GM_getValue('radar_gravar_eta', true)) {
+        try { const l = await etaParaGravar(); if (l.length) ultimo.etas = await gravarEtas(l.slice(0, 30), prog); } catch (e) { console.warn('[Radar Navio/CE] ETA → Sigraweb', e); }
       }
       if (GM_getValue('radar_gravar_ce', false)) {
         try { const l = await ceParaGravar(); if (l.length) ultimo.ces = await gravarCes(l.slice(0, 20), prog); } catch (e) { console.warn('[Radar Navio/CE] CE → Sigraweb', e); }
