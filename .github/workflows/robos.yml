@@ -2,9 +2,16 @@ name: Robôs do Radar Navio/CE Mercante
 
 on:
   schedule:
-    # de hora em hora, das 06h às 23h (horário de Brasília = UTC-3) — economiza a cota gratuita do Firebase
-    - cron: "7 9-23,0-2 * * *"
-  workflow_dispatch: {}   # botão "Run workflow" para rodar na hora
+    # RESERVA: quem dispara na hora certa é o cron-job.org (07,09,11,13,15,17,19,21h, no minuto 5).
+    # O agendamento do GitHub atrasa ou pula; aqui ele só cobre falhas. Se o cron-job.org já rodou, a rodada é pulada (rodar_todos.py).
+    # 8 rodadas por dia (horário de Brasília = UTC-3): 07,09,11,13,15,17,19,21h
+    - cron: "25 10,12,14,16,18,20,22,0 * * *"
+  workflow_dispatch:      # botão "Run workflow" e cron-job.org
+    inputs:
+      forcar:
+        description: "Rodar mesmo se outra rodada começou há menos de 45 min"
+        type: boolean
+        default: false
 
 concurrency:
   group: robos
@@ -27,6 +34,7 @@ jobs:
       SMTP_USUARIO: noreply@aduana.org
       SMTP_HOST: email-ssl.com.br
       SMTP_PORTA: "465"
+      FORCAR: ${{ inputs.forcar && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Verificar se a chave do Firebase foi cadastrada

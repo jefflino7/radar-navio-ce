@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Siscomex Carga ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.3.0
+// @version      1.4.0
 // @description  Consulta de CE Mercante por consignatário: preenche o CNPJ e o período, lê todas as páginas do resultado, cruza com os BLs do Radar e grava a CE (com situação e navio do manifesto). O captcha e o login com certificado continuam com o usuário.
 // @author       Jefferson Lino
 // @match        https://www4c.receita.fazenda.gov.br/carga-web/*
@@ -123,7 +123,7 @@
   const CAMPOS = ['codigo', 'importador', 'cnpj', 'bl', 'docCarga', 'ceMercante', 'etaAtual', 'dtEmbarque', 'encerrado', 'ceConsultadoEm', 'navio', 'imo', 'ceSituacao'];
   async function processosRadar(forcar) {
     const cache = GM_getValue('sc_cache');
-    if (!forcar && cache && Date.now() - cache.em < 30 * 60000) return cache.l;
+    if (!forcar && cache && Date.now() - cache.em < 60 * 60000) return cache.l;   // lista lida 1×/hora (cota grátis do Firebase)
     const l = []; let tk = '';
     do {
       const q = CAMPOS.map(c => 'mask.fieldPaths=' + c).join('&');
@@ -137,6 +137,12 @@
     } while (tk);
     GM_setValue('sc_cache', { em: Date.now(), l });
     return l;
+  }
+  // depois de gravar, atualiza a lista guardada em vez de ler tudo de novo (antes: ~450 leituras por CNPJ consultado)
+  function atualizarCache(pat) {
+    const c = GM_getValue('sc_cache'); if (!c || !c.l) return;
+    c.l.forEach(p => { if (pat[p.id]) Object.assign(p, pat[p.id]); });
+    GM_setValue('sc_cache', c);
   }
   const blDe = p => blValido(p.bl) || blValido(p.docCarga);
   // fila do dia: tem BL e CNPJ, não tem CE, chega em até N dias (ou sem previsão) e ainda não foi consultado hoje
@@ -209,14 +215,15 @@
   const blIgual = (a, b) => { a = norm(a); b = norm(b); return a && b && (a === b || (a.length >= 8 && b.length >= 8 && (a.endsWith(b) || b.endsWith(a)))); };
   async function cruzarEGravar(cnpj, cartoes) {
     const agora = Date.now(), quem = 'Script Siscomex Carga (' + (GM_getValue('radar_email') || '') + ')';
-    const procs = (await processosRadar(true)).filter(p => soDig(p.cnpj) === cnpj && blDe(p));
+    const procs = (await processosRadar()).filter(p => soDig(p.cnpj) === cnpj && blDe(p));
+    const pat = {};
     const writes = [], alertas = [], hist = [], rel = { achadas: [], atualizadas: 0, semCe: [], divergencias: 0, total: cartoes.length };
     for (const p of procs) {
       const c = cartoes.find(x => blIgual(x.bl, blDe(p)));
       const ceRa = ceValida(p.ceMercante);
       const d = { ceConsultadoEm: agora, atualizadoEm: agora, atualizadoPor: quem };
       if (!c) {
-        if (!ceRa) { d.ceConsultaResultado = 'BL não encontrado no consignatário'; rel.semCe.push(p.codigo); writes.push(wUpd('ra_processos', p.id, d)); }
+        if (!ceRa) { d.ceConsultaResultado = 'BL não encontrado no consignatário'; rel.semCe.push(p.codigo); writes.push(wUpd('ra_processos', p.id, d)); pat[p.id] = d; }
         continue;
       }
       Object.assign(d, { ceSituacao: c.situacao, ceSituacaoEm: c.situacaoEm, ceManifesto: c.manifesto, ceEmbarcacao: [c.imo, c.navio].filter(Boolean).join(' – '), ceTipoBl: c.tipo, ceConsultaResultado: 'encontrado' });
@@ -236,7 +243,7 @@
         rel.divergencias++;
         alertas.push({ chave: `navman-${p.codigo}-${c.imo || norm(c.navio)}`, a: { tipo: 'pendencia', titulo: 'Navio do manifesto diferente do processo', processo: p.codigo, navio: p.navio || '', detalhe: `Manifesto ${c.manifesto}: ${c.imo} – ${c.navio} · Processo: ${p.navio || '—'}${p.imo ? ' (IMO ' + p.imo + ')' : ''}. Possível transbordo.`, gravidade: 'atencao' } });
       }
-      writes.push(wUpd('ra_processos', p.id, d));
+      writes.push(wUpd('ra_processos', p.id, d)); pat[p.id] = d;
     }
     if (alertas.length) {
       const ids = alertas.map(x => norm(x.chave).slice(0, 300));
@@ -246,7 +253,7 @@
     hist.forEach(h => writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', ...h, em: agora })));
     writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', acao: 'consultou o Siscomex Carga', processo: '', detalhe: `CNPJ ${cnpjFmt(cnpj)} · ${cartoes.length} CE lidas · ${rel.achadas.length} CE novas · ${rel.semCe.length} sem CE`, em: agora }));
     await gravar(writes);
-    GM_deleteValue('sc_cache');
+    atualizarCache(pat);
     return rel;
   }
 
@@ -369,11 +376,11 @@
     let aviso;
     try {
       const agora = Date.now(), quem = 'Script Siscomex Carga (' + (GM_getValue('radar_email') || '') + ')';
-      const procs = montarFila(await processosRadar(true)).find(g => g.cnpj === a.cnpj);
+      const procs = montarFila(await processosRadar()).find(g => g.cnpj === a.cnpj);
       const lista = procs ? procs.procs : [];
       const writes = lista.map(p => wUpd('ra_processos', p.id, { ceConsultadoEm: agora, ceConsultaResultado: 'nenhuma CE neste CNPJ no período ' + a.de + ' a ' + a.ate, atualizadoEm: agora, atualizadoPor: quem }));
       writes.push(wNovo('ra_historico', idAuto(), { quem, tipoAutor: 'robo', acao: 'consultou o Siscomex Carga', processo: '', detalhe: `CNPJ ${cnpjFmt(a.cnpj)} · nenhuma CE no período ${a.de} a ${a.ate}`, em: agora }));
-      await gravar(writes); GM_deleteValue('sc_cache');
+      await gravar(writes); atualizarCache(Object.fromEntries(lista.map(p => [p.id, { ceConsultadoEm: agora }])));
       aviso = `<p class="at">○ ${esc(a.importador || cnpjFmt(a.cnpj))}: nenhuma CE neste CNPJ no período. ${lista.length ? esc(lista.map(p => p.codigo).join(', ')) + ' volta(m) para a fila amanhã.' : ''}</p><p class="nt">Pode ainda não estar manifestado, estar à ordem ou em outro CNPJ (filial/matriz).</p>`;
       const fila = montarFila(await processosRadar());
       if (fila.length) { proximo(fila[0]); const r = pn.querySelector('#rnsc-res'); if (r) r.insertAdjacentHTML('beforebegin', aviso); }

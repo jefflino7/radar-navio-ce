@@ -190,6 +190,15 @@ assert leituras["n"] == 1 and a1 is a2
 C.CACHE_ATIVOS = False; C._ativos = None
 print("OK  rodar_todos lê os processos uma vez só")
 
+# trava: duas rodadas pesadas com menos de 45 min de diferença -> a segunda pula; FORCAR=1 roda mesmo assim
+import os as _os, rodar_todos as RT
+assert RT.rodou_ha_pouco() is False          # primeira rodada: grava o início
+assert RT.rodou_ha_pouco() is True           # logo depois: pula
+_os.environ["FORCAR"] = "1"; assert RT.rodou_ha_pouco() is False; del _os.environ["FORCAR"]
+fake.collection(C.COL_ROBOS).document("_rodada").set({"inicio": C.agora_ms() - 46 * 60000})
+assert RT.rodou_ha_pouco() is False          # 46 min depois: roda
+print("OK  trava da rodada: cron-job.org + agendamento do GitHub não rodam em dobro")
+
 
 # ---------- datas antigas no site do Porto e prioridade do Semafórico ----------
 agora2 = C.agora_ms()

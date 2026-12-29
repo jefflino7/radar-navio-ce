@@ -1,0 +1,40 @@
+name: E-mails (fila do aéreo e situação da carga)
+
+# Rodada leve: só envia os avisos que estão na fila (ra_email_fila). Poucas leituras por vez.
+# Quem dispara de 15 em 15 min (07h–20h) é o cron-job.org; o agendamento abaixo é só reserva.
+on:
+  schedule:
+    - cron: "40 10-23 * * *"   # reserva: de hora em hora, 07h–20h (Brasília)
+  workflow_dispatch: {}
+
+concurrency:
+  group: emails
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  emails:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+      SMTP_SENHA: ${{ secrets.SMTP_SENHA }}
+      SMTP_USUARIO: noreply@aduana.org
+      SMTP_HOST: email-ssl.com.br
+      SMTP_PORTA: "465"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: env.FIREBASE_SA != ''
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: robos/requirements.txt
+      - if: env.FIREBASE_SA != ''
+        run: pip install -r robos/requirements.txt
+      - name: Enviar a fila de e-mails
+        if: env.FIREBASE_SA != ''
+        working-directory: robos
+        run: python so_emails.py
