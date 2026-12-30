@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Siscomex Carga ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.5.0
-// @description  [DESATIVADO em 30/12/2026 — não faz nada; a CE volta a ser consultada e preenchida à mão.] Consulta de CE Mercante por consignatário: preenche o CNPJ e o período, lê todas as páginas do resultado, cruza com os BLs do Radar e grava a CE (com situação e navio do manifesto). O captcha e o login com certificado continuam com o usuário.
+// @version      1.6.0
+// @description  Consulta de CE Mercante por consignatário: preenche o CNPJ e o período, lê todas as páginas do resultado, cruza com os BLs do Radar e grava a CE (com situação e navio do manifesto). O captcha e o login com certificado continuam com o usuário.
 // @author       Jefferson Lino
 // @match        https://www4c.receita.fazenda.gov.br/carga-web/*
 // @grant        GM_xmlhttpRequest
@@ -20,9 +20,8 @@
 (function () {
   'use strict';
   if (window.top !== window.self) return;
-  // DESATIVADO em 30/12/2026 a pedido do Jeferson: o robô não consulta nem grava CE (nada vai para o Radar nem para o Sigraweb).
-  // Para reativar, troque para false e publique uma versão nova.
-  const DESATIVADO = true;
+  // Chave geral (true = robô desligado para todos). Reativado em 30/12/2026 (1.6.0).
+  const DESATIVADO = false;
   if (DESATIVADO) { console.info('[Siscomex Carga ⇄ Radar] robô desativado: consulta de CE manual.'); return; }
 
   // ---------- configuração (pública: a segurança vem do login e das regras do Firestore) ----------

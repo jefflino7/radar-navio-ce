@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.8.3
+// @version      1.8.4
 // @description  Robô: busca sozinho todos os processos marítimos (MI) em andamento até o registro da DUIMP no Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -207,7 +207,9 @@
     const c = W.JSOG.parse(q.extra).processo;
     // mesmas regras de preenchimento da tela do Sigraweb (consultarCCTMaritimo)
     for (const k of ['dtModificacao', 'tipoConhecimento', 'docCarga', 'modal', 'dtEmbarque', 'dtChegadaBrasil', 'ceMercante', 'localEmbarque', 'paisTransportador', 'pesoBruto', 'pesoLiquido']) if (c[k] != null) g[k] = c[k];
-    for (const k of ['paisProcedencia', 'urfChegada', 'urfDespacho']) if (c[k]) g[k] = c[k];
+    // URF de chegada/despacho e Recinto NÃO são mexidos pelo robô (1.8.4): ficam como o operacional preencheu.
+    // O recinto do CCT é onde a carga foi descarregada, que pode ser diferente do recinto de despacho (DTA, redestinação).
+    if (c.paisProcedencia) g.paisProcedencia = c.paisProcedencia;
     if (!g.dtChegadaLocalDespacho) g.dtChegadaLocalDespacho = c.dtChegadaLocalDespacho;
     const d = g.cctMaritimo, trocou = !!(d && d.numero && c.cctMaritimo && c.cctMaritimo.numero != d.numero);
     if (c.cctMaritimo != null) g.cctMaritimo = c.cctMaritimo;
@@ -216,15 +218,13 @@
     else if (trocou && c.containers && c.containers.length) g.containers = c.containers.map(a => f.filter(b => b.id == a.id)[0] || a).concat(f.filter(a => !a.id));
     if (g.impTipoServico === 'DUIMP') { if (c.volumes && c.volumes.length) g.volumes = c.volumes; if (c.vlFreteExt != null) g.vlFreteExt = c.vlFreteExt; }
     if (c.cctMaritimo && c.cctMaritimo.moedaFrete) g.moedaFrete = c.cctMaritimo.moedaFrete;
-    if (!g.recinto && c.cctMaritimo) g.recinto = c.cctMaritimo.recinto;
     await PS.salvarProcesso(g);
     return 'ok';
   }
-  // DESATIVADO em 30/12/2026 a pedido do Jeferson: o robô não grava CE no Sigraweb (a CE volta a ser preenchida à mão
-  // pelo responsável). Para reativar, troque para false e publique uma versão nova.
-  const CE_NO_SIGRAWEB_DESATIVADO = true;
+  // Chave geral da gravação de CE no Sigraweb (true = desligada para todos).
+  const CE_NO_SIGRAWEB_DESATIVADO = false;   // reativado em 30/12/2026 (1.8.4), sem mexer em Recinto/URF
   async function gravarCes(lista, aoAvancar) {
-    if (CE_NO_SIGRAWEB_DESATIVADO) return { gravados: [], pendencias: [], erros: [] };
+    if (CE_NO_SIGRAWEB_DESATIVADO) return { gravadas: [], pulados: [], erros: [] };
     const emp = GM_getValue('sig_emp') || 106827, agora = Date.now(), quem = 'Script Sigraweb (' + (GM_getValue('radar_email') || '') + ')';
     const res = { gravadas: [], pulados: [], erros: [] }, writes = [];
     for (const it of lista) {
