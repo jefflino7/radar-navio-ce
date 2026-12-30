@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sigraweb ⇄ Radar Navio/CE Mercante
 // @namespace    https://jefflino7.github.io/radar-navio-ce/
-// @version      1.8.2
+// @version      1.8.3
 // @description  Robô: busca sozinho todos os processos marítimos (MI) em andamento até o registro da DUIMP no Sigraweb (navio, CE, BL, previsão, chegada…) e atualiza o Radar Navio/CE Mercante. A CE vai e volta entre os dois sistemas.
 // @author       Jefferson Lino
 // @match        https://app.sigraweb.com/*
@@ -220,7 +220,11 @@
     await PS.salvarProcesso(g);
     return 'ok';
   }
+  // DESATIVADO em 30/12/2026 a pedido do Jeferson: o robô não grava CE no Sigraweb (a CE volta a ser preenchida à mão
+  // pelo responsável). Para reativar, troque para false e publique uma versão nova.
+  const CE_NO_SIGRAWEB_DESATIVADO = true;
   async function gravarCes(lista, aoAvancar) {
+    if (CE_NO_SIGRAWEB_DESATIVADO) return { gravados: [], pendencias: [], erros: [] };
     const emp = GM_getValue('sig_emp') || 106827, agora = Date.now(), quem = 'Script Sigraweb (' + (GM_getValue('radar_email') || '') + ')';
     const res = { gravadas: [], pulados: [], erros: [] }, writes = [];
     for (const it of lista) {
@@ -521,19 +525,19 @@
       <p class="nt">Traz os processos marítimos até o registro da DUIMP. Registrou a DUIMP, o processo sai do Radar.</p>
       ${m ? '<button class="b" id="rnce-sp">Sincronizar este processo</button>' : ''}
       <label class="ck"><input type="checkbox" id="rnce-auto" ${auto ? 'checked' : ''}> Robô ligado: sincronizar sozinho a cada ${INTERVALO_AUTO_MIN} min (com o Sigraweb aberto em qualquer tela)</label>
-      <button class="b b2" id="rnce-ces" style="margin-top:6px">CE do Radar que faltam no Sigraweb</button>
-      <label class="ck"><input type="checkbox" id="rnce-gce" ${GM_getValue('radar_gravar_ce', false) ? 'checked' : ''}> Gravar sozinho a CE no Sigraweb (junto com o robô)</label>
+      ${CE_NO_SIGRAWEB_DESATIVADO ? '<p class="nt">Gravação de CE no Sigraweb desativada: a CE é preenchida à mão pelo responsável.</p>' : `<button class="b b2" id="rnce-ces" style="margin-top:6px">CE do Radar que faltam no Sigraweb</button>
+      <label class="ck"><input type="checkbox" id="rnce-gce" ${GM_getValue('radar_gravar_ce', false) ? 'checked' : ''}> Gravar sozinho a CE no Sigraweb (junto com o robô)</label>`}
       <label class="ck"><input type="checkbox" id="rnce-geta" ${GM_getValue('radar_gravar_eta', true) ? 'checked' : ''}> Gravar sozinho a Previsão de Chegada no Sigraweb</label>
       <label class="ck" style="margin-left:18px"><input type="checkbox" id="rnce-etaauto" ${GM_getValue('radar_eta_auto', true) ? 'checked' : ''}> Sem esperar aprovação (alterações do Semafórico/Porto). Desmarcado: só as aprovadas no Radar</label>
       <button class="b b2" id="rnce-etas" style="margin-top:6px">Previsões para gravar agora</button>
       <div id="rnce-res">${msg || (ultimo ? resumo(ultimo) : '')}</div>
       <p class="nt"><a href="${RADAR_URL}" target="_blank" rel="noopener">Abrir o Radar</a> · <a href="#" id="rnce-sair">Sair do Radar</a></p>`;
     pn.querySelector('#rnce-auto').onchange = e => GM_setValue('radar_auto', e.target.checked);
-    pn.querySelector('#rnce-gce').onchange = e => GM_setValue('radar_gravar_ce', e.target.checked);
+    if (!CE_NO_SIGRAWEB_DESATIVADO) pn.querySelector('#rnce-gce').onchange = e => GM_setValue('radar_gravar_ce', e.target.checked);
     pn.querySelector('#rnce-geta').onchange = e => GM_setValue('radar_gravar_eta', e.target.checked);
     pn.querySelector('#rnce-etaauto').onchange = e => GM_setValue('radar_eta_auto', e.target.checked);
     pn.querySelector('#rnce-etas').onclick = async () => { const r = pn.querySelector('#rnce-res'); r.innerHTML = '<p class="nt">Procurando previsões para gravar…</p>'; try { const l = await etaParaGravar(); r.innerHTML = (l.length || l.subs.length) ? (resumoEta(await gravarEtas(l, prog)) || `<p class="ok">${l.subs.length} alterações antigas marcadas como substituídas ✓</p>`) : '<p class="ok">Nenhuma previsão de chegada pendente ✓</p>'; } catch (e) { tratarErro(e); } };
-    pn.querySelector('#rnce-ces').onclick = () => telaCes();
+    if (!CE_NO_SIGRAWEB_DESATIVADO) pn.querySelector('#rnce-ces').onclick = () => telaCes();
     pn.querySelector('#rnce-sair').onclick = e => { e.preventDefault(); GM_deleteValue('radar_refresh'); idToken = null; tela(); };
     pn.querySelector('#rnce-st').onclick = () => rodarTudo(false, true);
     if (m) pn.querySelector('#rnce-sp').onclick = () => rodarProcesso(m[1]);
@@ -595,7 +599,7 @@
       if (GM_getValue('radar_gravar_eta', true)) {
         try { const l = await etaParaGravar(); if (l.length || (l.subs && l.subs.length)) ultimo.etas = await gravarEtas(l, prog); } catch (e) { console.warn('[Radar Navio/CE] ETA → Sigraweb', e); }
       }
-      if (GM_getValue('radar_gravar_ce', false)) {
+      if (!CE_NO_SIGRAWEB_DESATIVADO && GM_getValue('radar_gravar_ce', false)) {
         try { const l = await ceParaGravar(); if (l.length) ultimo.ces = await gravarCes(l.slice(0, 20), prog); } catch (e) { console.warn('[Radar Navio/CE] CE → Sigraweb', e); }
       }
       if (!silencioso || chip.aberto()) tela();
